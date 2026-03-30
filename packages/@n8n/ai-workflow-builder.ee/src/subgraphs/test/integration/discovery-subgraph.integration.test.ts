@@ -1,4 +1,6 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { BaseMessage } from '@langchain/core/messages';
+import { isAIMessage } from '@langchain/core/messages';
 import type { INodeTypeDescription } from 'n8n-workflow';
 
 import {
@@ -6,7 +8,9 @@ import {
 	shouldRunIntegrationTests,
 } from '@/chains/test/integration/test-helpers';
 import { DiscoverySubgraph } from '@/subgraphs/discovery.subgraph';
+import type { WorkflowTechniqueType } from '@/types/categorization';
 
+import techniqueTestData from './techniques.json';
 import { loadNodesFromFile } from '../../../../evaluations/support/load-nodes';
 
 /**
@@ -80,11 +84,10 @@ const testPrompts = [
 ];
 
 // Test prompts for technique categorization loaded from JSON file
-// Note: Commented out during migration - only used by skipped tests
-// const techniqueTestPrompts = techniqueTestData as Array<{
-// 	prompt: string;
-// 	expectedTechniques: WorkflowTechniqueType[];
-// }>;
+const techniqueTestPrompts = techniqueTestData as Array<{
+	prompt: string;
+	expectedTechniques: WorkflowTechniqueType[];
+}>;
 
 // Helper to check if expected nodes are discovered
 function hasExpectedNodes(
@@ -112,71 +115,48 @@ function calculateNodeFrequency(
 	return frequency;
 }
 
-// Helpers commented out during migration - only used by skipped tests
-// function extractTechniquesFromMessages(messages: BaseMessage[]): WorkflowTechniqueType[] {
-// 	for (const msg of messages) {
-// 		if (isAIMessage(msg) && msg.tool_calls) {
-// 			const bestPracticesCall = msg.tool_calls.find((tc) => tc.name === 'get_best_practices');
-// 			if (bestPracticesCall?.args?.techniques) {
-// 				return bestPracticesCall.args.techniques as WorkflowTechniqueType[];
-// 			}
-// 		}
-// 	}
-// 	return [];
-// }
-//
-// function hasExpectedTechniques(
-// 	result: WorkflowTechniqueType[],
-// 	expected: WorkflowTechniqueType[],
-// ): { hasAll: boolean; missing: WorkflowTechniqueType[] } {
-// 	const missing = expected.filter((tech) => !result.includes(tech));
-// 	return {
-// 		hasAll: missing.length === 0,
-// 		missing,
-// 	};
-// }
-//
-// function calculateTechniqueFrequency(
-// 	results: Array<{ techniques: WorkflowTechniqueType[] }>,
-// ): Map<WorkflowTechniqueType, number> {
-// 	const frequency = new Map<WorkflowTechniqueType, number>();
-// 	for (const result of results) {
-// 		for (const technique of result.techniques) {
-// 			frequency.set(technique, (frequency.get(technique) ?? 0) + 1);
-// 		}
-// 	}
-// 	return frequency;
-// }
+// Helper to extract techniques from get_best_practices tool call in messages
+function extractTechniquesFromMessages(messages: BaseMessage[]): WorkflowTechniqueType[] {
+	for (const msg of messages) {
+		if (isAIMessage(msg) && msg.tool_calls) {
+			const bestPracticesCall = msg.tool_calls.find((tc) => tc.name === 'get_best_practices');
+			if (bestPracticesCall?.args?.techniques) {
+				return bestPracticesCall.args.techniques as WorkflowTechniqueType[];
+			}
+		}
+	}
+	return [];
+}
 
-// Helper to invoke the Discovery subgraph with a user request
-async function invokeDiscovery(
-	compiledDiscovery: ReturnType<DiscoverySubgraph['create']>,
-	userRequest: string,
-): Promise<{
-	nodesFound: Array<{
-		nodeName: string;
-		version: number;
-		reasoning: string;
-		connectionChangingParameters: Array<{
-			name: string;
-			possibleValues: Array<string | boolean | number>;
-		}>;
-	}>;
-}> {
-	const input = {
-		userRequest,
-		workflowJSON: { nodes: [], connections: {}, name: '' },
-		mode: 'build' as const,
-		planOutput: null,
+// Helper to check if expected techniques are present
+function hasExpectedTechniques(
+	result: WorkflowTechniqueType[],
+	expected: WorkflowTechniqueType[],
+): { hasAll: boolean; missing: WorkflowTechniqueType[] } {
+	const missing = expected.filter((tech) => !result.includes(tech));
+	return {
+		hasAll: missing.length === 0,
+		missing,
 	};
-	const result = await compiledDiscovery.invoke(input);
-	return { nodesFound: result.nodesFound };
+}
+
+// Helper to calculate technique frequency
+function calculateTechniqueFrequency(
+	results: Array<{ techniques: WorkflowTechniqueType[] }>,
+): Map<WorkflowTechniqueType, number> {
+	const frequency = new Map<WorkflowTechniqueType, number>();
+	for (const result of results) {
+		for (const technique of result.techniques) {
+			frequency.set(technique, (frequency.get(technique) ?? 0) + 1);
+		}
+	}
+	return frequency;
 }
 
 describe('Discovery Subgraph - Integration Tests', () => {
 	let llm: BaseChatModel;
 	let parsedNodeTypes: INodeTypeDescription[];
-	let compiledDiscovery: ReturnType<DiscoverySubgraph['create']>;
+	let discoverySubgraph: DiscoverySubgraph;
 
 	// Skip all tests if integration tests are not enabled
 	const skipTests = !shouldRunIntegrationTests();
@@ -207,18 +187,18 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		console.log(`Loaded ${parsedNodeTypes.length} node types for testing\n`);
 
 		// Create discovery subgraph instance
-		const discoverySubgraph = new DiscoverySubgraph();
-		compiledDiscovery = discoverySubgraph.create({ parsedNodeTypes, llm, plannerLLM: llm });
+		discoverySubgraph = new DiscoverySubgraph();
 	});
 
 	describe('Basic Discovery', () => {
 		it('should discover nodes for simple monitoring workflow', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Monitor my website every 5 minutes and send Slack alert if it goes down',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Monitor my website every 5 minutes and send Slack alert if it goes down',
+				messages: [],
+			});
 
 			expect(result.nodesFound).toBeDefined();
 			expect(result.nodesFound.length).toBeGreaterThan(0);
@@ -238,10 +218,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should discover nodes for form input workflow', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Create a form to collect feedback and store in database',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Create a form to collect feedback and store in database',
+				messages: [],
+			});
 
 			expect(result.nodesFound).toBeDefined();
 			expect(result.nodesFound.length).toBeGreaterThan(0);
@@ -254,10 +235,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should discover nodes for AI/RAG workflow', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Build a chatbot with RAG using knowledge base documents',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Build a chatbot with RAG using knowledge base documents',
+				messages: [],
+			});
 
 			expect(result.nodesFound).toBeDefined();
 			expect(result.nodesFound.length).toBeGreaterThanOrEqual(3);
@@ -275,10 +257,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should return all required discovery fields', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Send daily email with weather forecast',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Send daily email with weather forecast',
+				messages: [],
+			});
 
 			// Validate structure
 			expect(result.nodesFound).toBeDefined();
@@ -299,10 +282,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should provide reasoning for each discovered node', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Create webhook to receive data and store in PostgreSQL',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Create webhook to receive data and store in PostgreSQL',
+				messages: [],
+			});
 
 			expect(result.nodesFound.length).toBeGreaterThan(0);
 
@@ -329,23 +313,31 @@ describe('Discovery Subgraph - Integration Tests', () => {
 			);
 		});
 
-		// Note: This test was removed during migration to LangChain v1 createAgent API.
-		// The bestPractices functionality is now handled via get_documentation tool
-		// which updates state directly. The test validated internal subgraph state
-		// which is no longer exposed in the same way.
-		// Skipped during migration - bestPractices no longer exposed in wrapper API.
-		// The feature still works, but is handled internally by the get_documentation tool.
-		it.todo('should include categorization and best practices in internal state');
+		it('should include categorization and best practices in internal state', async () => {
+			if (skipTests) return;
+
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Automate invoice processing with AI',
+				messages: [],
+			});
+
+			expect(result.bestPractices).toBeDefined();
+
+			expect(result.nodesFound).toBeDefined();
+			expect(Array.isArray(result.nodesFound)).toBe(true);
+		});
 	});
 
 	describe('Complex Workflows', () => {
 		it('should discover multiple nodes for multi-step workflow', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Scrape competitor data, analyze with AI, generate report, and send via email',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Scrape competitor data, analyze with AI, generate report, and send via email',
+				messages: [],
+			});
 
 			expect(result.nodesFound).toBeDefined();
 			expect(result.nodesFound.length).toBeGreaterThanOrEqual(4);
@@ -356,7 +348,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should handle vague prompts gracefully', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(compiledDiscovery, 'Automate my workflow');
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Automate my workflow',
+				messages: [],
+			});
 
 			// Should still return structured output even for vague prompts
 			expect(result.nodesFound).toBeDefined();
@@ -366,10 +362,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 		it('should handle prompts with explicit node names', async () => {
 			if (skipTests) return;
 
-			const result = await invokeDiscovery(
-				compiledDiscovery,
-				'Use HTTP Request node to call an API and Code node to transform the response',
-			);
+			const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+			const result = await compiled.invoke({
+				userRequest: 'Use HTTP Request node to call an API and Code node to transform the response',
+				messages: [],
+			});
 
 			expect(result.nodesFound).toBeDefined();
 			const nodeNames = result.nodesFound.map((n) => n.nodeName);
@@ -403,7 +400,11 @@ describe('Discovery Subgraph - Integration Tests', () => {
 
 			// Run all test prompts
 			for (const test of testPrompts) {
-				const result = await invokeDiscovery(compiledDiscovery, test.prompt);
+				const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+				const result = await compiled.invoke({
+					userRequest: test.prompt,
+					messages: [],
+				});
 
 				const check = hasExpectedNodes(result.nodesFound, test.expectedNodes);
 
@@ -464,19 +465,9 @@ describe('Discovery Subgraph - Integration Tests', () => {
 	});
 
 	describe('Technique Categorization (parity with promptCategorizationChain)', () => {
-		// Note: This test was skipped during migration to LangChain v1 createAgent API.
-		// The technique categorization is now handled internally via the get_documentation tool.
-		// The test validated internal subgraph messages which are no longer exposed in the same way.
-		// Skipped during migration - messages property no longer exposed in wrapper API.
-		// The feature still works, but technique extraction from messages is internal.
-		it.todo('should select correct techniques via get_best_practices for all test prompts');
-
-		// Keeping the old test code commented out for reference in case we need to restore it
-		// with the proper API changes later
-		/*
 		const PARALLEL_BATCH_SIZE = 30;
 
-		it('_DISABLED_should select correct techniques via get_best_practices for all test prompts', async () => {
+		it('should select correct techniques via get_best_practices for all test prompts', async () => {
 			if (skipTests) return;
 
 			console.log(
@@ -497,13 +488,13 @@ describe('Discovery Subgraph - Integration Tests', () => {
 				test: (typeof techniqueTestPrompts)[number],
 				index: number,
 			): Promise<TestResult> => {
-				// Note: This test is skipped during migration - the call is commented out
-				// const result = await invokeDiscovery(compiledDiscovery, test.prompt);
-				void test.prompt; // Suppress unused variable warning
+				const compiled = discoverySubgraph.create({ parsedNodeTypes, llm });
+				const result = await compiled.invoke({
+					userRequest: test.prompt,
+					messages: [],
+				});
 
-				// Note: The messages property is no longer exposed in the wrapper API
-				// This test is skipped - using empty array to satisfy TypeScript
-				const techniques = extractTechniquesFromMessages([]);
+				const techniques = extractTechniquesFromMessages(result.messages);
 				const check = hasExpectedTechniques(techniques, test.expectedTechniques);
 
 				return {
@@ -609,6 +600,5 @@ describe('Discovery Subgraph - Integration Tests', () => {
 			// At least 80% of prompts should have acceptable matches (≥50% of expected techniques)
 			expect(acceptableMatchRate).toBeGreaterThanOrEqual(80);
 		});
-		*/
 	});
 });

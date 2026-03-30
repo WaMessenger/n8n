@@ -51,7 +51,7 @@ export function useInstalledCommunityPackage(nodeTypeName?: MaybeRefOrGetter<str
 	const isUpdateCheckAvailable = computed(() => {
 		return (
 			isCommunityNode.value &&
-			usersStore.isAdminOrOwner &&
+			usersStore.isInstanceOwner &&
 			!installedPackage.value?.unverifiedUpdate
 		);
 	});

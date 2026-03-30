@@ -9,7 +9,7 @@ import type {
 import { mockNodeTypesData } from '@test-integration/utils/node-types-data';
 import { readFileSync } from 'fs';
 import { mock } from 'jest-mock-extended';
-import type { ErrorReporter, InstanceSettings } from 'n8n-core';
+import type { ErrorReporter } from 'n8n-core';
 import {
 	createRunExecutionData,
 	EVALUATION_NODE_TYPE,
@@ -24,7 +24,6 @@ import { TestRunnerService } from '../test-runner.service.ee';
 import type { ActiveExecutions } from '@/active-executions';
 import { TestRunError } from '@/evaluation.ee/test-runner/errors.ee';
 import { LoadNodesAndCredentials } from '@/load-nodes-and-credentials';
-import type { Publisher } from '@/scaling/pubsub/publisher.service';
 import type { Telemetry } from '@/telemetry';
 import type { WorkflowRunner } from '@/workflow-runner';
 
@@ -43,8 +42,6 @@ describe('TestRunnerService', () => {
 	const testRunRepository = mock<TestRunRepository>();
 	const testCaseExecutionRepository = mock<TestCaseExecutionRepository>();
 	const executionsConfig = mockInstance(ExecutionsConfig, { mode: 'regular' });
-	const publisher = mock<Publisher>();
-	const instanceSettings = mock<InstanceSettings>({ hostId: 'test-host-id', isMultiMain: false });
 	let testRunnerService: TestRunnerService;
 
 	mockInstance(LoadNodesAndCredentials, {
@@ -63,8 +60,6 @@ describe('TestRunnerService', () => {
 			errorReporter,
 			executionsConfig,
 			mock(),
-			publisher,
-			instanceSettings,
 		);
 
 		testRunRepository.createTestRun.mockResolvedValue(mock<TestRun>({ id: 'test-run-id' }));
@@ -229,7 +224,7 @@ describe('TestRunnerService', () => {
 				(testRunnerService as any).extractDatasetTriggerOutput(execution, workflow);
 			} catch (error) {
 				expect(error).toBeInstanceOf(TestRunError);
-				expect(error.code).toBe('CANT_FETCH_TEST_CASES');
+				expect(error.code).toBe('TEST_CASES_NOT_FOUND');
 			}
 		});
 
@@ -489,7 +484,6 @@ describe('TestRunnerService', () => {
 				resource: 'dataset',
 				operation: 'getRows',
 			});
-			expect(runCallArg).toHaveProperty('forceFullExecutionData', true);
 		});
 
 		test('should call workflowRunner.run with correct data in queue execution mode and manual offload', async () => {
@@ -505,8 +499,6 @@ describe('TestRunnerService', () => {
 				errorReporter,
 				queueModeConfig,
 				mock(),
-				publisher,
-				instanceSettings,
 			);
 			process.env.OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS = 'true';
 
@@ -576,7 +568,6 @@ describe('TestRunnerService', () => {
 				resource: 'dataset',
 				operation: 'getRows',
 			});
-			expect(runCallArg).toHaveProperty('forceFullExecutionData', true);
 
 			// after reset
 			delete process.env.OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS;
@@ -744,7 +735,6 @@ describe('TestRunnerService', () => {
 						},
 					},
 					userId: metadata.userId,
-					forceFullExecutionData: true,
 					triggerToStartFrom: {
 						name: triggerNodeName,
 					},
@@ -822,8 +812,6 @@ describe('TestRunnerService', () => {
 					errorReporter,
 					queueModeConfig,
 					mock(),
-					publisher,
-					instanceSettings,
 				);
 			});
 
@@ -872,7 +860,6 @@ describe('TestRunnerService', () => {
 				expect(runCallArg).toEqual(
 					expect.objectContaining({
 						executionMode: 'evaluation',
-						forceFullExecutionData: true,
 						pinData: {
 							[triggerNodeName]: [testCase],
 						},
@@ -890,24 +877,21 @@ describe('TestRunnerService', () => {
 						triggerToStartFrom: {
 							name: triggerNodeName,
 						},
-						executionData: {
-							...createRunExecutionData({
-								executionData: null,
-								resultData: {
-									pinData: {
-										[triggerNodeName]: [testCase],
-									},
-									runData: {},
+						executionData: createRunExecutionData({
+							executionData: null,
+							resultData: {
+								pinData: {
+									[triggerNodeName]: [testCase],
 								},
-								manualData: {
-									userId: metadata.userId,
-									triggerToStartFrom: {
-										name: triggerNodeName,
-									},
+								runData: {},
+							},
+							manualData: {
+								userId: metadata.userId,
+								triggerToStartFrom: {
+									name: triggerNodeName,
 								},
-							}),
-							resumeToken: expect.any(String),
-						},
+							},
+						}),
 					}),
 				);
 			});

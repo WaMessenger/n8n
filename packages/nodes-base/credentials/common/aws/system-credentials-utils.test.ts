@@ -412,7 +412,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'test-auth-token',
+						Authorization: 'Bearer test-auth-token',
 					},
 				}),
 			);
@@ -491,7 +491,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'file-based-token',
+						Authorization: 'Bearer file-based-token',
 					},
 				}),
 			);
@@ -531,7 +531,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'file-token-with-whitespace',
+						Authorization: 'Bearer file-token-with-whitespace',
 					},
 				}),
 			);
@@ -577,7 +577,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'fallback-direct-token',
+						Authorization: 'Bearer fallback-direct-token',
 					},
 				}),
 			);
@@ -618,7 +618,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'file-token-has-priority',
+						Authorization: 'Bearer file-token-has-priority',
 					},
 				}),
 			);
@@ -657,7 +657,7 @@ describe('system-credentials-utils', () => {
 				expect.objectContaining({
 					headers: {
 						'User-Agent': 'n8n-aws-credential',
-						Authorization: 'direct-token',
+						Authorization: 'Bearer direct-token',
 					},
 				}),
 			);

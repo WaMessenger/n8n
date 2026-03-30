@@ -21,10 +21,12 @@ export class InstanceSettingsConfig {
 	@Env('N8N_ENCRYPTION_KEY')
 	encryptionKey: string = '';
 
-	/** User home directory path; falls back to current working directory if not available. */
+	/**
+	 * The home folder path of the user.
+	 * If none can be found it falls back to the current working directory
+	 */
 	readonly userHome: string;
 
-	/** n8n data directory (for example, ~/.n8n), used for settings, credentials, and local files. */
 	readonly n8nFolder: string;
 
 	constructor() {

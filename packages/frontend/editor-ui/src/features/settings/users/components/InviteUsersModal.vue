@@ -4,6 +4,7 @@ import { useToast } from '@/app/composables/useToast';
 import Modal from '@/app/components/Modal.vue';
 import type { FormFieldValueUpdate, IFormInputs } from '@/Interface';
 import type { IInviteResponse, InvitableRoleName } from '../users.types';
+import type { IUser } from '@n8n/rest-api-client/api/users';
 import { EnterpriseEditionFeature, VALID_EMAIL_REGEX } from '@/app/constants';
 import { INVITE_USER_MODAL_KEY } from '../users.constants';
 import { ROLE } from '@n8n/api-types';
@@ -15,6 +16,8 @@ import { useClipboard } from '@/app/composables/useClipboard';
 import { useI18n } from '@n8n/i18n';
 import { usePageRedirectionHelper } from '@/app/composables/usePageRedirectionHelper';
 import { I18nT } from 'vue-i18n';
+import { usePostHog } from '@/app/stores/posthog.store';
+import { TAMPER_PROOF_INVITE_LINKS } from '@/app/constants/experiments';
 
 import {
 	N8nButton,
@@ -37,6 +40,7 @@ const NAME_EMAIL_FORMAT_REGEX = /^.* <(.*)>$/;
 
 const usersStore = useUsersStore();
 const settingsStore = useSettingsStore();
+const postHog = usePostHog();
 
 const clipboard = useClipboard();
 const { showMessage, showError } = useToast();
@@ -72,6 +76,14 @@ const enabledButton = computed((): boolean => {
 	return emailsCount.value >= 1;
 });
 
+const invitedUsers = computed((): IUser[] => {
+	return showInviteUrls.value
+		? usersStore.allUsers.filter((user) =>
+				showInviteUrls.value?.find((invite) => invite.user.id === user.id),
+			)
+		: [];
+});
+
 const isAdvancedPermissionsEnabled = computed((): boolean => {
 	return settingsStore.isEnterpriseFeatureEnabled[EnterpriseEditionFeature.AdvancedPermissions];
 });
@@ -87,10 +99,9 @@ const isChatUsersEnabled = computed((): boolean => {
 	);
 });
 
-const invitedUsers = computed(() => {
-	if (!showInviteUrls.value) return [];
-	return showInviteUrls.value.map((invite) => ({ ...invite.user, isPendingUser: true }));
-});
+const isTamperProofInviteLinksEnabled = computed(() =>
+	postHog.isVariantEnabled(TAMPER_PROOF_INVITE_LINKS.name, TAMPER_PROOF_INVITE_LINKS.variant),
+);
 
 const validateEmails = (value: string | number | boolean | null | undefined) => {
 	if (typeof value !== 'string') {
@@ -169,13 +180,17 @@ async function onSubmit() {
 
 		if (successfulUrlInvites.length) {
 			if (successfulUrlInvites.length === 1) {
-				try {
-					const url = await usersStore.generateInviteLink({
-						id: successfulUrlInvites[0].user.id,
-					});
-					void clipboard.copy(url.link);
-				} catch (error) {
-					showError(error, i18n.baseText('settings.users.inviteLinkError'));
+				if (isTamperProofInviteLinksEnabled.value) {
+					try {
+						const url = await usersStore.generateInviteLink({
+							id: successfulUrlInvites[0].user.id,
+						});
+						void clipboard.copy(url.link);
+					} catch (error) {
+						showError(error, i18n.baseText('settings.users.inviteLinkError'));
+					}
+				} else {
+					void clipboard.copy(successfulUrlInvites[0].user.inviteAcceptUrl);
 				}
 			}
 
@@ -249,17 +264,24 @@ function onSubmitClick() {
 	formBus.emit('submit');
 }
 
-async function onCopyInviteLink(user: IInviteResponse['user']) {
+async function onCopyInviteLink(user: IUser) {
 	if (!showInviteUrls.value) {
 		return;
 	}
 
-	try {
-		const url = await usersStore.generateInviteLink({ id: user.id });
-		void clipboard.copy(url.link);
-		showCopyInviteLinkToast([]);
-	} catch (error) {
-		showError(error, i18n.baseText('settings.users.inviteLinkError'));
+	if (isTamperProofInviteLinksEnabled.value) {
+		try {
+			const url = await usersStore.generateInviteLink({ id: user.id });
+			void clipboard.copy(url.link);
+			showCopyInviteLinkToast([]);
+		} catch (error) {
+			showError(error, i18n.baseText('settings.users.inviteLinkError'));
+		}
+	} else {
+		if (user.inviteAcceptUrl) {
+			void clipboard.copy(user.inviteAcceptUrl);
+			showCopyInviteLinkToast([]);
+		}
 	}
 }
 
@@ -356,15 +378,26 @@ onMounted(() => {
 			<div v-if="showInviteUrls">
 				<N8nUsersList :users="invitedUsers">
 					<template #actions="{ user }">
-						<N8nTooltip>
+						<N8nTooltip v-if="isTamperProofInviteLinksEnabled && !user.firstName">
 							<template #content>
 								{{ i18n.baseText('settings.users.actions.generateInviteLink') }}
 							</template>
 							<N8nIconButton
-								variant="subtle"
 								icon="link"
-								:aria-label="i18n.baseText('settings.users.actions.generateInviteLink')"
+								type="tertiary"
 								data-test-id="generate-invite-link-button"
+								@click="onCopyInviteLink(user)"
+							></N8nIconButton>
+						</N8nTooltip>
+						<N8nTooltip v-else-if="user.inviteAcceptUrl && !user.firstName">
+							<template #content>
+								{{ i18n.baseText('settings.users.inviteLink.copy') }}
+							</template>
+							<N8nIconButton
+								icon="link"
+								type="tertiary"
+								data-test-id="copy-invite-link-button"
+								:data-invite-link="user.inviteAcceptUrl"
 								@click="onCopyInviteLink(user)"
 							></N8nIconButton>
 						</N8nTooltip>

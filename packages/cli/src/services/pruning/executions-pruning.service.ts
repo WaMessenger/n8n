@@ -4,11 +4,9 @@ import { Time } from '@n8n/constants';
 import { ExecutionRepository, DbConnection } from '@n8n/db';
 import { OnLeaderStepdown, OnLeaderTakeover, OnShutdown } from '@n8n/decorators';
 import { Service } from '@n8n/di';
-import { InstanceSettings } from 'n8n-core';
+import { BinaryDataService, InstanceSettings } from 'n8n-core';
 import { ensureError } from 'n8n-workflow';
 import { strict } from 'node:assert';
-
-import { ExecutionPersistence } from '@/executions/execution-persistence';
 
 /**
  * Responsible for deleting old executions from the database and deleting their
@@ -46,7 +44,7 @@ export class ExecutionsPruningService {
 		private readonly instanceSettings: InstanceSettings,
 		private readonly dbConnection: DbConnection,
 		private readonly executionRepository: ExecutionRepository,
-		private readonly executionPersistence: ExecutionPersistence,
+		private readonly binaryDataService: BinaryDataService,
 		private readonly executionsConfig: ExecutionsConfig,
 	) {
 		this.logger = this.logger.scoped('pruning');
@@ -133,18 +131,20 @@ export class ExecutionsPruningService {
 	 * @returns Delay in milliseconds until next hard-deletion
 	 */
 	private async hardDelete(): Promise<number> {
-		const refs = await this.executionRepository.findSoftDeletedExecutions();
+		const ids = await this.executionRepository.findSoftDeletedExecutions();
 
-		if (refs.length === 0) {
+		const executionIds = ids.map((o) => o.executionId);
+
+		if (executionIds.length === 0) {
 			this.logger.debug('Found no executions to hard-delete');
 
 			return this.rates.hardDeletion;
 		}
 
-		const executionIds = refs.map((r) => r.executionId);
-
 		try {
-			await this.executionPersistence.hardDelete(refs);
+			await this.binaryDataService.deleteMany(ids);
+
+			await this.executionRepository.deleteByIds(executionIds);
 
 			this.logger.debug('Hard-deleted executions', { executionIds });
 		} catch (error) {
@@ -155,7 +155,7 @@ export class ExecutionsPruningService {
 		}
 
 		// if high volume, speed up next hard-deletion
-		if (refs.length >= this.batchSize) return 1 * Time.seconds.toMilliseconds;
+		if (executionIds.length >= this.batchSize) return 1 * Time.seconds.toMilliseconds;
 
 		return this.rates.hardDeletion;
 	}

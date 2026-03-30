@@ -98,7 +98,7 @@ export class LiveWebhooks implements IWebhookManager {
 			where: { id: webhook.workflowId },
 			relations: {
 				activeVersion: true,
-				shared: true,
+				shared: { project: { projectRelations: true } },
 			},
 		});
 
@@ -133,9 +133,8 @@ export class LiveWebhooks implements IWebhookManager {
 			settings: workflowData.settings,
 		});
 
-		const ownerProjectId = workflowData.shared.find(
-			(share) => share.role === 'workflow:owner',
-		)?.projectId;
+		const ownerProjectId = workflowData.shared.find((share) => share.role === 'workflow:owner')
+			?.project.id;
 		const additionalData = await WorkflowExecuteAdditionalData.getBase({
 			projectId: ownerProjectId,
 		});

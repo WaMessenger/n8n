@@ -4,16 +4,8 @@ import { rows, columns } from './__tests__/data';
 import N8nDatatable from './Datatable.vue';
 
 export default {
-	title: 'Core/Datatable',
+	title: 'Atoms/Datatable',
 	component: N8nDatatable,
-
-	parameters: {
-		docs: {
-			description: {
-				component: 'A tabular data component for displaying rows, columns, and table interactions.',
-			},
-		},
-	},
 };
 
 export const Default: StoryFn = (args, { argTypes }) => ({

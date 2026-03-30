@@ -27,7 +27,10 @@ import {
 	sleepWithAbort,
 } from 'n8n-workflow';
 
-import { createZodSchemaFromArgs, extractFromAIParameters } from '@n8n/ai-utilities';
+import {
+	createZodSchemaFromArgs,
+	extractFromAIParameters,
+} from '../../../../../utils/fromAIToolFactory';
 
 function isNodeExecutionData(data: unknown): data is INodeExecutionData[] {
 	return isArray(data) && Boolean(data.length) && isObject(data[0]) && 'json' in data[0];

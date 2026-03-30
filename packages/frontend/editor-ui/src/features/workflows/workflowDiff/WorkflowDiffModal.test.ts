@@ -6,15 +6,10 @@ import { createTestingPinia } from '@pinia/testing';
 import { createEventBus } from '@n8n/utils/event-bus';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useSourceControlStore } from '@/features/integrations/sourceControl.ee/sourceControl.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { mockedStore, type MockedStore } from '@/__tests__/utils';
 import { reactive, ref } from 'vue';
 import { createTestWorkflow } from '@/__tests__/mocks';
-import { telemetry } from '@/app/plugins/telemetry';
-
-vi.mock('@/app/plugins/telemetry', () => ({
-	telemetry: { track: vi.fn() },
-}));
 
 const eventBus = createEventBus();
 
@@ -121,7 +116,7 @@ const renderModal = createComponentRenderer(WorkflowDiffModal, {
 describe('WorkflowDiffModal', () => {
 	let nodeTypesStore: MockedStore<typeof useNodeTypesStore>;
 	let sourceControlStore: MockedStore<typeof useSourceControlStore>;
-	let workflowsListStore: MockedStore<typeof useWorkflowsListStore>;
+	let workflowsStore: MockedStore<typeof useWorkflowsStore>;
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -139,14 +134,14 @@ describe('WorkflowDiffModal', () => {
 		createTestingPinia();
 		nodeTypesStore = mockedStore(useNodeTypesStore);
 		sourceControlStore = mockedStore(useSourceControlStore);
-		workflowsListStore = mockedStore(useWorkflowsListStore);
+		workflowsStore = mockedStore(useWorkflowsStore);
 
 		nodeTypesStore.loadNodeTypesIfNotLoaded.mockResolvedValue();
 		sourceControlStore.getRemoteWorkflow.mockResolvedValue({
 			content: mockWorkflow,
 			type: 'workflow',
 		});
-		workflowsListStore.fetchWorkflow.mockResolvedValue(mockWorkflow);
+		workflowsStore.fetchWorkflow.mockResolvedValue(mockWorkflow);
 		sourceControlStore.preferences.branchName = 'main';
 	});
 
@@ -165,13 +160,6 @@ describe('WorkflowDiffModal', () => {
 		// Component should render with the basic structure
 		expect(container.querySelector('.header')).toBeInTheDocument();
 		expect(container.querySelector('h4')).toBeInTheDocument();
-		await waitFor(() => {
-			expect(telemetry.track).toHaveBeenCalledWith('user_clicks_compare_workflows', {
-				instance_id: '',
-				workflow_id: 'test-workflow-id',
-				source: 'push_pull_modal',
-			});
-		});
 	});
 
 	it('should initialize with correct props', () => {
@@ -277,7 +265,7 @@ describe('WorkflowDiffModal', () => {
 			content: remoteWorkflow,
 			type: 'workflow',
 		});
-		workflowsListStore.fetchWorkflow.mockResolvedValue(localWorkflow);
+		workflowsStore.fetchWorkflow.mockResolvedValue(localWorkflow);
 
 		const { getByText } = renderModal({
 			props: {
@@ -431,7 +419,7 @@ describe('WorkflowDiffModal', () => {
 				content: mockWorkflow,
 				type: 'workflow',
 			});
-			workflowsListStore.fetchWorkflow.mockRejectedValue(new Error('Workflow not found'));
+			workflowsStore.fetchWorkflow.mockRejectedValue(new Error('Workflow not found'));
 
 			const { getByText } = renderModal({
 				props: {
@@ -452,7 +440,7 @@ describe('WorkflowDiffModal', () => {
 
 		it('should handle missing target workflow without crashing', async () => {
 			sourceControlStore.getRemoteWorkflow.mockRejectedValue(new Error('Workflow not found'));
-			workflowsListStore.fetchWorkflow.mockResolvedValue(mockWorkflow);
+			workflowsStore.fetchWorkflow.mockResolvedValue(mockWorkflow);
 
 			const { getByText } = renderModal({
 				props: {
@@ -546,14 +534,14 @@ describe('WorkflowDiffModal', () => {
 			});
 
 			await vi.waitFor(() => {
-				expect(workflowsListStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
+				expect(workflowsStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
 			});
 		});
 	});
 
 	describe('Error Handling - Local Workflow', () => {
 		it('should show toast error and close modal when local workflow fails to load', async () => {
-			workflowsListStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
+			workflowsStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
 
 			renderModal({
 				props: {
@@ -573,7 +561,7 @@ describe('WorkflowDiffModal', () => {
 		});
 
 		it('should continue loading remote workflow when local fails', async () => {
-			workflowsListStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
+			workflowsStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
 
 			renderModal({
 				props: {
@@ -597,7 +585,7 @@ describe('WorkflowDiffModal', () => {
 			sourceControlStore.getRemoteWorkflow.mockRejectedValue(
 				new Error('Remote API error') as never,
 			);
-			workflowsListStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
+			workflowsStore.fetchWorkflow.mockRejectedValue(new Error('Local API error') as never);
 
 			renderModal({
 				props: {
@@ -632,7 +620,7 @@ describe('WorkflowDiffModal', () => {
 
 			await vi.waitFor(() => {
 				expect(sourceControlStore.getRemoteWorkflow).toHaveBeenCalledWith('test-workflow-id');
-				expect(workflowsListStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
+				expect(workflowsStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
 			});
 		});
 
@@ -667,7 +655,7 @@ describe('WorkflowDiffModal', () => {
 
 			await vi.waitFor(() => {
 				expect(sourceControlStore.getRemoteWorkflow).toHaveBeenCalled();
-				expect(workflowsListStore.fetchWorkflow).toHaveBeenCalled();
+				expect(workflowsStore.fetchWorkflow).toHaveBeenCalled();
 			});
 
 			expect(mockShowError).not.toHaveBeenCalled();
@@ -745,7 +733,7 @@ describe('WorkflowDiffModal', () => {
 			});
 
 			await vi.waitFor(() => {
-				expect(workflowsListStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
+				expect(workflowsStore.fetchWorkflow).toHaveBeenCalledWith('test-workflow-id');
 			});
 
 			expect(sourceControlStore.getRemoteWorkflow).not.toHaveBeenCalled();

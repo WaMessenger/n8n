@@ -17,7 +17,7 @@ import type {
 	ExecuteWorkflowData,
 } from 'n8n-workflow';
 
-import { logWrapper } from '@n8n/ai-utilities';
+import { logWrapper } from '@utils/logWrapper';
 
 function objectToString(obj: Record<string, string> | IDataObject, level = 0) {
 	let result = '';

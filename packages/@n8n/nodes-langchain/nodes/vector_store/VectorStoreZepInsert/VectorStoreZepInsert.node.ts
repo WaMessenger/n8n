@@ -9,7 +9,9 @@ import {
 	NodeConnectionTypes,
 } from 'n8n-workflow';
 
-import { processDocuments, type N8nJsonLoader } from '@n8n/ai-utilities';
+import type { N8nJsonLoader } from '@utils/N8nJsonLoader';
+
+import { processDocuments } from '../shared/processDocuments';
 
 // This node is deprecated. Use VectorStoreZep instead.
 export class VectorStoreZepInsert implements INodeType {

@@ -1,0 +1,87 @@
+post:
+  x-eov-operation-id: renewPlan
+  x-eov-operation-handler: v1/handlers/credits/credits.handler
+  tags:
+    - Plans
+  summary: Renew plan for a project
+  description: Create a renewed credit allocation for a project using plan-based automatic credit calculation
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            planId:
+              type: string
+              description: Plan ID from database table
+              example: '2'
+            projectId:
+              type: string
+              description: Project ID
+              example: 'VmwOO9HeTEj20kxM'
+            startDate:
+              type: string
+              format: date
+              description: Credit allocation start date (YYYY-MM-DD)
+              example: '2024-01-01'
+            endDate:
+              type: string
+              format: date
+              description: Credit allocation end date (YYYY-MM-DD)
+              example: '2024-12-31'
+          required:
+            - planId
+            - projectId
+            - startDate
+            - endDate
+  responses:
+    '201':
+      description: Credit allocation renewed successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id:
+                type: string
+              credit:
+                type: number
+                description: Automatically calculated credits based on plan configuration
+              usedCredit:
+                type: number
+              startDate:
+                type: string
+                format: date-time
+              endDate:
+                type: string
+                format: date-time
+              projectId:
+                type: string
+              isActive:
+                type: boolean
+              createdAt:
+                type: string
+                format: date-time
+              updatedAt:
+                type: string
+                format: date-time
+              planInfo:
+                type: object
+                properties:
+                  planId:
+                    type: number
+                  planName:
+                    type: string
+                  baseCredits:
+                    type: number
+                  cycle:
+                    type: number
+                  calculatedCredits:
+                    type: number
+    '400':
+      $ref: '../../../../shared/spec/responses/badRequest.yml'
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

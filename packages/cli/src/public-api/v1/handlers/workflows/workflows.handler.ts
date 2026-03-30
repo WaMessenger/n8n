@@ -9,12 +9,10 @@ import type express from 'express';
 import { v4 as uuid } from 'uuid';
 import { z } from 'zod';
 
-import { BadRequestError } from '@/errors/response-errors/bad-request.error';
 import { NotFoundError } from '@/errors/response-errors/not-found.error';
 import { EventService } from '@/events/event.service';
 import { ExternalHooks } from '@/external-hooks';
-import { NodeTypes } from '@/node-types';
-import { addNodeIds, replaceInvalidCredentials, resolveNodeWebhookIds } from '@/workflow-helpers';
+import { addNodeIds, replaceInvalidCredentials } from '@/workflow-helpers';
 import { WorkflowFinderService } from '@/workflows/workflow-finder.service';
 import { WorkflowHistoryService } from '@/workflows/workflow-history/workflow-history.service';
 import { WorkflowService } from '@/workflows/workflow.service';
@@ -29,7 +27,7 @@ import {
 } from '../../shared/middlewares/global.middleware';
 import { encodeNextCursor } from '../../shared/services/pagination.service';
 
-export = {
+export default {
 	createWorkflow: [
 		apiKeyHasScope('workflow:create'),
 		async (req: WorkflowRequest.Create, res: express.Response): Promise<express.Response> => {
@@ -38,16 +36,13 @@ export = {
 			workflow.active = false;
 			workflow.versionId = uuid();
 
+			await replaceInvalidCredentials(workflow);
+
+			addNodeIds(workflow);
+
 			const project = await Container.get(ProjectRepository).getPersonalProjectForUserOrFail(
 				req.user.id,
 			);
-
-			await replaceInvalidCredentials(workflow, project.id);
-
-			addNodeIds(workflow);
-			resolveNodeWebhookIds(workflow, Container.get(NodeTypes));
-
-			addNodeIds(workflow);
 			const createdWorkflow = await createWorkflow(workflow, req.user, project, 'workflow:owner');
 
 			await Container.get(WorkflowHistoryService).saveVersion(
@@ -200,19 +195,14 @@ export = {
 				}
 
 				if (projectId) {
-					const workflowIds = await Container.get(WorkflowFinderService).findAllWorkflowIdsForUser(
+					const workflows = await Container.get(WorkflowFinderService).findAllWorkflowsForUser(
 						req.user,
 						['workflow:read'],
-						undefined,
-						projectId,
 					);
 
-					if (workflowIds.length === 0) {
-						return res.status(200).json({
-							data: [],
-							nextCursor: null,
-						});
-					}
+					const workflowIds = workflows
+						.filter((workflow) => workflow.projectId === projectId)
+						.map((workflow) => workflow.id);
 
 					where.id = In(workflowIds);
 				}
@@ -225,25 +215,29 @@ export = {
 					);
 				}
 
-				let workflowIds = await Container.get(WorkflowFinderService).findAllWorkflowIdsForUser(
+				let workflows = await Container.get(WorkflowFinderService).findAllWorkflowsForUser(
 					req.user,
 					['workflow:read'],
-					undefined,
-					projectId,
 				);
 
 				if (options.workflowIds) {
-					workflowIds = options.workflowIds.filter((id) => workflowIds.includes(id));
+					const workflowIds = options.workflowIds;
+					workflows = workflows.filter((wf) => workflowIds.includes(wf.id));
 				}
 
-				if (!workflowIds.length) {
+				if (projectId) {
+					workflows = workflows.filter((w) => w.projectId === projectId);
+				}
+
+				if (!workflows.length) {
 					return res.status(200).json({
 						data: [],
 						nextCursor: null,
 					});
 				}
 
-				where.id = In(workflowIds);
+				const workflowsIds = workflows.map((wf) => wf.id);
+				where.id = In(workflowsIds);
 			}
 
 			const selectFields: Array<keyof WorkflowEntity> = [
@@ -362,14 +356,16 @@ export = {
 	],
 	deactivateWorkflow: [
 		apiKeyHasScope('workflow:deactivate'),
-		projectScope('workflow:unpublish', 'workflow'),
+		projectScope('workflow:publish', 'workflow'),
 		async (req: WorkflowRequest.Activate, res: express.Response): Promise<express.Response> => {
 			const { id } = req.params;
 
 			try {
-				const workflow = await Container.get(WorkflowService).deactivateWorkflow(req.user, id, {
-					publicApi: true,
-				});
+				const workflow = await Container.get(WorkflowService).deactivateWorkflow(
+					req.user,
+					id,
+					true,
+				);
 
 				return res.json(workflow);
 			} catch (error) {
@@ -447,47 +443,6 @@ export = {
 			}
 
 			return res.json(tags);
-		},
-	],
-	archiveWorkflow: [
-		apiKeyHasScope('workflow:delete'),
-		projectScope('workflow:delete', 'workflow'),
-		async (req: WorkflowRequest.Get, res: express.Response): Promise<express.Response> => {
-			const { id } = req.params;
-			try {
-				const workflow = await Container.get(WorkflowService).archiveForPublicApi(req.user, id);
-				if (!workflow) {
-					throw new NotFoundError('Workflow not found');
-				}
-				return res.json(workflow);
-			} catch (error) {
-				if (error instanceof NotFoundError) {
-					return res.status(404).json({ message: 'Workflow Not Found' });
-				}
-				throw error;
-			}
-		},
-	],
-	unarchiveWorkflow: [
-		apiKeyHasScope('workflow:delete'),
-		projectScope('workflow:delete', 'workflow'),
-		async (req: WorkflowRequest.Get, res: express.Response): Promise<express.Response> => {
-			const { id } = req.params;
-			try {
-				const workflow = await Container.get(WorkflowService).unarchiveForPublicApi(req.user, id);
-				if (!workflow) {
-					throw new NotFoundError('Workflow not found');
-				}
-				return res.json(workflow);
-			} catch (error) {
-				if (error instanceof NotFoundError) {
-					return res.status(404).json({ message: 'Workflow Not Found' });
-				}
-				if (error instanceof BadRequestError) {
-					return res.status(error.httpStatusCode).json({ message: error.message });
-				}
-				throw error;
-			}
 		},
 	],
 };

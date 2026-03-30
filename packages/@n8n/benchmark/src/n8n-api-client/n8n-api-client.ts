@@ -2,12 +2,10 @@ import type { AxiosError, AxiosRequestConfig } from 'axios';
 import axios from 'axios';
 
 export class N8nApiClient {
-	constructor(
-		readonly apiBaseUrl: string,
-		private readonly healthEndpoint: string = '/healthz',
-	) {}
+	constructor(readonly apiBaseUrl: string) {}
 
 	async waitForInstanceToBecomeOnline(): Promise<void> {
+		const HEALTH_ENDPOINT = 'healthz';
 		const START_TIME = Date.now();
 		const INTERVAL_MS = 1000;
 		const TIMEOUT_MS = 60_000;
@@ -15,7 +13,7 @@ export class N8nApiClient {
 		while (Date.now() - START_TIME < TIMEOUT_MS) {
 			try {
 				const response = await axios.request<{ status: 'ok' }>({
-					url: `${this.apiBaseUrl}${this.healthEndpoint}`,
+					url: `${this.apiBaseUrl}/${HEALTH_ENDPOINT}`,
 					method: 'GET',
 				});
 

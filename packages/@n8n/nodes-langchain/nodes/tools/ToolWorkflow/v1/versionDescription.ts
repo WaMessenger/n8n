@@ -8,7 +8,7 @@ import {
 	jsonSchemaExampleField,
 	schemaTypeField,
 } from '../../../../utils/descriptions';
-import { getConnectionHintNoticeField } from '@n8n/ai-utilities';
+import { getConnectionHintNoticeField } from '../../../../utils/sharedFields';
 
 export const versionDescription: INodeTypeDescription = {
 	displayName: 'Call n8n Workflow Tool',

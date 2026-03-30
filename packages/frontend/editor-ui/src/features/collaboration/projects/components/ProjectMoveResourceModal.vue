@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import Modal from '@/app/components/Modal.vue';
 import ProjectMoveResourceModalCredentialsList from './ProjectMoveResourceModalCredentialsList.vue';
-import ProjectSharing from './ProjectSharing.vue';
+import ProjectMoveSuccessToastMessage from './ProjectMoveSuccessToastMessage.vue';
 import { useTelemetry } from '@/app/composables/useTelemetry';
 import { useToast } from '@/app/composables/useToast';
-import { useMoveResourceToProjectToast } from '../composables/useMoveResourceToProjectToast';
+import { VIEWS } from '@/app/constants';
 import type {
 	ICredentialsResponse,
 	IUsedCredential,
@@ -14,11 +14,9 @@ import { getResourcePermissions } from '@n8n/permissions';
 import { useCredentialsStore } from '@/features/credentials/credentials.store';
 import { useProjectsStore } from '../projects.store';
 import { useUIStore } from '@/app/stores/ui.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { ProjectTypes } from '../projects.types';
-import type { ProjectListItem, ProjectSharingData } from '../projects.types';
 import {
-	useAvailableProjectSearch,
 	getTruncatedProjectName,
 	MAX_NAME_LENGTH,
 	ResourceType,
@@ -26,15 +24,19 @@ import {
 } from '../projects.utils';
 import { useI18n } from '@n8n/i18n';
 import type { EventBus } from '@n8n/utils/event-bus';
+import { sortByProperty } from '@n8n/utils/sort/sortByProperty';
 import { truncate } from '@n8n/utils/string/truncate';
-import { computed, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref } from 'vue';
 import { I18nT } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 
 import {
 	N8nButton,
-	N8nCallout,
 	N8nCheckbox,
 	N8nHeading,
+	N8nIcon,
+	N8nOption,
+	N8nSelect,
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
@@ -42,7 +44,7 @@ const props = defineProps<{
 	modalName: string;
 	data: {
 		resource: IWorkflowDb | ICredentialsResponse;
-		resourceType: Exclude<ResourceType, 'dataTable'>;
+		resourceType: ResourceType;
 		resourceTypeLabel: string;
 		eventBus?: EventBus;
 	};
@@ -51,14 +53,14 @@ const props = defineProps<{
 const i18n = useI18n();
 const uiStore = useUIStore();
 const toast = useToast();
+const router = useRouter();
 const projectsStore = useProjectsStore();
-const searchFn = useAvailableProjectSearch();
-const workflowsListStore = useWorkflowsListStore();
+const workflowsStore = useWorkflowsStore();
 const credentialsStore = useCredentialsStore();
 const telemetry = useTelemetry();
-const { showMoveToProjectToast } = useMoveResourceToProjectToast();
 
-const selectedProject = ref<ProjectSharingData | null>(null);
+const filter = ref('');
+const projectId = ref<string | null>(null);
 const shareUsedCredentials = ref(false);
 const usedCredentials = ref<IUsedCredential[]>([]);
 const allCredentials = ref<ICredentialsResponse[]>([]);
@@ -90,24 +92,28 @@ const unShareableCredentials = computed(() =>
 const homeProjectName = computed(
 	() => processProjectName(props.data.resource.homeProject?.name ?? '') ?? '',
 );
-
-const projectFilterFn = (p: ProjectListItem): boolean =>
-	!p.scopes || !!getResourcePermissions(p.scopes)[props.data.resourceType].create;
-
+const availableProjects = computed(() =>
+	sortByProperty(
+		'name',
+		projectsStore.availableProjects.filter(
+			(p) =>
+				p.id !== props.data.resource.homeProject?.id &&
+				(!p.scopes || getResourcePermissions(p.scopes)[props.data.resourceType].create),
+		),
+	),
+);
+const filteredProjects = computed(() =>
+	availableProjects.value.filter((p) => p.name?.toLowerCase().includes(filter.value.toLowerCase())),
+);
+const selectedProject = computed(() =>
+	availableProjects.value.find((p) => p.id === projectId.value),
+);
 const isResourceInTeamProject = computed(() => isHomeProjectTeam(props.data.resource));
 const isResourceWorkflow = computed(() => props.data.resourceType === ResourceType.Workflow);
 const targetProjectName = computed(() => {
 	return getTruncatedProjectName(selectedProject.value?.name);
 });
 const resourceName = computed(() => truncate(props.data.resource.name, MAX_NAME_LENGTH));
-const isPersonalSpaceRestricted = computed(
-	() =>
-		props.data.resource.homeProject?.type === ProjectTypes.Personal &&
-		props.data.resource.homeProject?.id === projectsStore.personalProject?.id,
-);
-const isTargetPersonalProject = computed(
-	() => selectedProject.value?.id === projectsStore.personalProject?.id,
-);
 
 const isHomeProjectTeam = (resource: IWorkflowDb | ICredentialsResponse) =>
 	resource.homeProject?.type === ProjectTypes.Team;
@@ -117,8 +123,16 @@ const processProjectName = (projectName: string) => {
 	return name ?? email;
 };
 
+const updateProject = (value: string) => {
+	projectId.value = value;
+};
+
 const closeModal = () => {
 	uiStore.closeModal(props.modalName);
+};
+
+const setFilter = (query: string) => {
+	filter.value = query;
 };
 
 const moveResource = async () => {
@@ -138,15 +152,33 @@ const moveResource = async () => {
 			[`${props.data.resourceType}_id`]: props.data.resource.id,
 			project_from_type: projectsStore.currentProject?.type ?? projectsStore.personalProject?.type,
 		});
-		showMoveToProjectToast({
-			resourceType: props.data.resourceType,
-			resourceTypeLabel: props.data.resourceTypeLabel,
-			resourceName: resourceName.value,
-			targetProject: selectedProject.value,
-			targetProjectName: targetProjectName.value,
-			shareUsedCredentials: shareUsedCredentials.value,
-			areAllUsedCredentialsShareable:
-				shareableCredentials.value.length === usedCredentials.value.length,
+		toast.showToast({
+			title: i18n.baseText('projects.move.resource.success.title', {
+				interpolate: {
+					resourceTypeLabel: props.data.resourceTypeLabel,
+					resourceName: resourceName.value,
+					targetProjectName: targetProjectName.value,
+				},
+			}),
+			message: h(ProjectMoveSuccessToastMessage, {
+				routeName: isResourceWorkflow.value ? VIEWS.PROJECTS_WORKFLOWS : VIEWS.PROJECTS_CREDENTIALS,
+				resourceType: props.data.resourceType,
+				targetProject: selectedProject.value,
+				isShareCredentialsChecked: shareUsedCredentials.value,
+				areAllUsedCredentialsShareable:
+					shareableCredentials.value.length === usedCredentials.value.length,
+			}),
+			onClick: (event: MouseEvent | undefined) => {
+				if (event?.target instanceof HTMLAnchorElement && selectedProject.value) {
+					event.preventDefault();
+					void router.push({
+						name: isResourceWorkflow.value ? VIEWS.PROJECTS_WORKFLOWS : VIEWS.PROJECTS_CREDENTIALS,
+						params: { projectId: selectedProject.value.id },
+					});
+				}
+			},
+			type: 'success',
+			duration: 8000,
 		});
 		if (props.data.eventBus) {
 			props.data.eventBus.emit('resource-moved', {
@@ -176,9 +208,11 @@ onMounted(async () => {
 		project_from_type: projectsStore.currentProject?.type ?? projectsStore.personalProject?.type,
 	});
 
+	await projectsStore.getAvailableProjects();
+
 	if (isResourceWorkflow.value) {
 		const [workflow, credentials] = await Promise.all([
-			workflowsListStore.fetchWorkflow(props.data.resource.id),
+			workflowsStore.fetchWorkflow(props.data.resource.id),
 			credentialsStore.fetchAllCredentials(),
 		]);
 
@@ -220,21 +254,26 @@ onMounted(async () => {
 			</N8nText>
 		</template>
 		<template #content>
-			<div>
-				<ProjectSharing
-					v-model="selectedProject"
+			<div v-if="availableProjects.length">
+				<N8nSelect
 					class="mr-2xs mb-xs"
-					:search-fn="searchFn"
-					:home-project="props.data.resource.homeProject"
-					:filter-fn="projectFilterFn"
+					:model-value="projectId"
+					:filterable="true"
+					:filter-method="setFilter"
 					:placeholder="i18n.baseText('projects.move.resource.modal.selectPlaceholder')"
-					:empty-options-text="
-						i18n.baseText('projects.move.resource.modal.message.noProjects', {
-							interpolate: { resourceTypeLabel: props.data.resourceTypeLabel },
-						})
-					"
 					data-test-id="project-move-resource-modal-select"
-				/>
+					@update:model-value="updateProject"
+				>
+					<template #prefix>
+						<N8nIcon icon="search" />
+					</template>
+					<N8nOption
+						v-for="p in filteredProjects"
+						:key="p.id"
+						:value="p.id"
+						:label="p.name ?? ''"
+					></N8nOption>
+				</N8nSelect>
 				<N8nText>
 					<I18nT keypath="projects.move.resource.modal.message.sharingNote" scope="global">
 						<template #note
@@ -258,7 +297,7 @@ onMounted(async () => {
 						}}</span
 					>
 					<N8nCheckbox
-						v-if="shareableCredentials.length && !isTargetPersonalProject"
+						v-if="shareableCredentials.length"
 						v-model="shareUsedCredentials"
 						:class="$style.textBlock"
 						data-test-id="project-move-resource-modal-checkbox-all"
@@ -289,29 +328,15 @@ onMounted(async () => {
 							</I18nT>
 						</template>
 					</N8nCheckbox>
-					<N8nCallout
-						v-if="unShareableCredentials.length && !isTargetPersonalProject"
-						theme="warning"
-						:class="$style.textBlock"
-					>
+					<div v-if="unShareableCredentials.length" :class="$style.textBlock">
 						<I18nT
-							:keypath="
-								isPersonalSpaceRestricted
-									? 'projects.move.resource.modal.message.unAccessibleCredentials.personalSpaceNote'
-									: 'projects.move.resource.modal.message.unAccessibleCredentials.note'
-							"
+							keypath="projects.move.resource.modal.message.unAccessibleCredentials.note"
 							scope="global"
 						>
 							<template #credentials>
 								<N8nTooltip placement="top">
 									<span :class="$style.tooltipText">{{
-										i18n.baseText(
-											'projects.move.resource.modal.message.unAccessibleCredentials.count',
-											{
-												adjustToNumber: unShareableCredentials.length,
-												interpolate: { count: unShareableCredentials.length },
-											},
-										)
+										i18n.baseText('projects.move.resource.modal.message.unAccessibleCredentials')
 									}}</span>
 									<template #content>
 										<ProjectMoveResourceModalCredentialsList
@@ -322,19 +347,24 @@ onMounted(async () => {
 								</N8nTooltip>
 							</template>
 						</I18nT>
-					</N8nCallout>
+					</div>
 				</N8nText>
 			</div>
+			<N8nText v-else>{{
+				i18n.baseText('projects.move.resource.modal.message.noProjects', {
+					interpolate: { resourceTypeLabel: props.data.resourceTypeLabel },
+				})
+			}}</N8nText>
 		</template>
 		<template #footer>
 			<div :class="$style.buttons">
-				<N8nButton variant="ghost" class="mr-2xs" :disabled="loading" @click="closeModal">
+				<N8nButton type="secondary" text class="mr-2xs" :disabled="loading" @click="closeModal">
 					{{ i18n.baseText('generic.cancel') }}
 				</N8nButton>
 				<N8nButton
-					variant="solid"
 					:loading="loading"
-					:disabled="!selectedProject || loading"
+					:disabled="!projectId || loading"
+					type="primary"
 					data-test-id="project-move-resource-modal-button"
 					@click="moveResource"
 				>

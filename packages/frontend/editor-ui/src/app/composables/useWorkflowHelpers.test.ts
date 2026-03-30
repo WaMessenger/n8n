@@ -5,7 +5,6 @@ import { resolveParameter, useWorkflowHelpers } from '@/app/composables/useWorkf
 import { createTestingPinia } from '@pinia/testing';
 import { setActivePinia } from 'pinia';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useWorkflowsEEStore } from '@/app/stores/workflows.ee.store';
 import { useTagsStore } from '@/features/shared/tags/tags.store';
 import { useUIStore } from '@/app/stores/ui.store';
@@ -34,10 +33,6 @@ import {
 	useWorkflowState,
 	type WorkflowState,
 } from '@/app/composables/useWorkflowState';
-import {
-	useWorkflowDocumentStore,
-	createWorkflowDocumentId,
-} from '@/app/stores/workflowDocument.store';
 
 vi.mock('@/app/composables/useWorkflowState', async () => {
 	const actual = await vi.importActual('@/app/composables/useWorkflowState');
@@ -49,7 +44,6 @@ vi.mock('@/app/composables/useWorkflowState', async () => {
 
 describe('useWorkflowHelpers', () => {
 	let workflowsStore: ReturnType<typeof mockedStore<typeof useWorkflowsStore>>;
-	let workflowsListStore: ReturnType<typeof mockedStore<typeof useWorkflowsListStore>>;
 	let workflowState: WorkflowState;
 	let workflowsEEStore: ReturnType<typeof useWorkflowsEEStore>;
 	let tagsStore: ReturnType<typeof useTagsStore>;
@@ -58,7 +52,6 @@ describe('useWorkflowHelpers', () => {
 	beforeAll(() => {
 		setActivePinia(createTestingPinia());
 		workflowsStore = mockedStore(useWorkflowsStore);
-		workflowsListStore = mockedStore(useWorkflowsListStore);
 
 		workflowState = useWorkflowState();
 		vi.mocked(injectWorkflowState).mockReturnValue(workflowState);
@@ -70,7 +63,6 @@ describe('useWorkflowHelpers', () => {
 
 	afterEach(() => {
 		vi.clearAllMocks();
-		workflowsStore.workflowId = '';
 	});
 
 	describe('getNodeParametersWithResolvedExpressions', () => {
@@ -245,31 +237,43 @@ describe('useWorkflowHelpers', () => {
 				sharedWithProjects: [],
 				tags: [],
 			});
-			const addWorkflowSpy = vi.spyOn(workflowsListStore, 'addWorkflow');
+			const addWorkflowSpy = vi.spyOn(workflowsStore, 'addWorkflow');
+			const setActiveSpy = vi.spyOn(workflowState, 'setActive');
 			const setWorkflowIdSpy = vi.spyOn(workflowState, 'setWorkflowId');
 			const setWorkflowNameSpy = vi.spyOn(workflowState, 'setWorkflowName');
-			const setWorkflowVersionDataSpy = vi.spyOn(workflowsStore, 'setWorkflowVersionData');
+			const setWorkflowSettingsSpy = vi.spyOn(workflowState, 'setWorkflowSettings');
+			const setWorkflowPinDataSpy = vi.spyOn(workflowState, 'setWorkflowPinData');
+			const setWorkflowVersionIdSpy = vi.spyOn(workflowsStore, 'setWorkflowVersionId');
+			const setWorkflowMetadataSpy = vi.spyOn(workflowState, 'setWorkflowMetadata');
+			const setWorkflowScopesSpy = vi.spyOn(workflowState, 'setWorkflowScopes');
+			const setUsedCredentialsSpy = vi.spyOn(workflowsStore, 'setUsedCredentials');
 			const setWorkflowSharedWithSpy = vi.spyOn(workflowsEEStore, 'setWorkflowSharedWith');
+			const setWorkflowTagIdsSpy = vi.spyOn(workflowState, 'setWorkflowTagIds');
 			const upsertTagsSpy = vi.spyOn(tagsStore, 'upsertTags');
 
 			await initState(workflowData);
 
 			expect(addWorkflowSpy).toHaveBeenCalledWith(workflowData);
+			expect(setActiveSpy).toHaveBeenCalledWith('v1');
 			expect(setWorkflowIdSpy).toHaveBeenCalledWith('1');
 			expect(setWorkflowNameSpy).toHaveBeenCalledWith({
 				newName: 'Test Workflow',
 				setStateDirty: false,
 			});
-			expect(setWorkflowVersionDataSpy).toHaveBeenCalledWith({
-				versionId: 'v1',
-				name: null,
-				description: null,
+			expect(setWorkflowSettingsSpy).toHaveBeenCalledWith({
+				executionOrder: 'v1',
+				timezone: 'DEFAULT',
 			});
+			expect(setWorkflowPinDataSpy).toHaveBeenCalledWith({});
+			expect(setWorkflowVersionIdSpy).toHaveBeenCalledWith('v1', 'checksum');
+			expect(setWorkflowMetadataSpy).toHaveBeenCalledWith({});
+			expect(setWorkflowScopesSpy).toHaveBeenCalledWith(['workflow:create']);
+			expect(setUsedCredentialsSpy).toHaveBeenCalledWith([]);
 			expect(setWorkflowSharedWithSpy).toHaveBeenCalledWith({
 				workflowId: '1',
 				sharedWithProjects: [],
 			});
-			// Tags are now managed by workflowDocumentStore
+			expect(setWorkflowTagIdsSpy).toHaveBeenCalledWith([]);
 			expect(upsertTagsSpy).toHaveBeenCalledWith([]);
 		});
 
@@ -285,10 +289,12 @@ describe('useWorkflowHelpers', () => {
 				scopes: [],
 				tags: [],
 			});
+			const setUsedCredentialsSpy = vi.spyOn(workflowsStore, 'setUsedCredentials');
 			const setWorkflowSharedWithSpy = vi.spyOn(workflowsEEStore, 'setWorkflowSharedWith');
 
 			await initState(workflowData);
 
+			expect(setUsedCredentialsSpy).not.toHaveBeenCalled();
 			expect(setWorkflowSharedWithSpy).not.toHaveBeenCalled();
 		});
 
@@ -303,84 +309,13 @@ describe('useWorkflowHelpers', () => {
 				meta: {},
 				scopes: [],
 			});
+			const setWorkflowTagIdsSpy = vi.spyOn(workflowState, 'setWorkflowTagIds');
 			const upsertTagsSpy = vi.spyOn(tagsStore, 'upsertTags');
 
 			await initState(workflowData);
 
-			// Tags are now managed by workflowDocumentStore
+			expect(setWorkflowTagIdsSpy).toHaveBeenCalledWith([]);
 			expect(upsertTagsSpy).toHaveBeenCalledWith([]);
-		});
-	});
-
-	describe('getWorkflowDataToSave', () => {
-		it('should snapshot connections so later store mutations do not affect saved data', async () => {
-			const workflowId = 'test-workflow-id';
-			const initialConnections: IConnections = {
-				'Node A': {
-					main: [[{ node: 'Node B', index: 0, type: NodeConnectionTypes.Main }]],
-				},
-			};
-
-			workflowsStore.workflowId = workflowId;
-			workflowsStore.workflowName = 'Test Workflow';
-			workflowsStore.allNodes = [];
-			workflowsStore.workflow.versionId = 'v1';
-
-			const documentId = createWorkflowDocumentId(workflowId);
-			const workflowDocumentStore = useWorkflowDocumentStore(documentId);
-			Object.defineProperty(workflowDocumentStore, 'connectionsBySourceNode', {
-				value: initialConnections,
-				configurable: true,
-			});
-			vi.mocked(workflowDocumentStore.getSettingsSnapshot).mockReturnValue({
-				executionOrder: 'v1',
-			});
-
-			const { getWorkflowDataToSave } = useWorkflowHelpers();
-			const workflowData = await getWorkflowDataToSave();
-
-			// Simulate a node + connection being added to the store after snapshot
-			// It should not mutate the connections in the saved workflow data (reference sharing)
-			initialConnections['New Node'] = {
-				main: [[{ node: 'Node B', index: 0, type: NodeConnectionTypes.Main }]],
-			};
-
-			// The saved data must not include the late-added connection
-			expect(workflowData.connections).not.toHaveProperty('New Node');
-		});
-
-		it('should read tags from workflowDocumentStore', async () => {
-			const workflowId = 'test-workflow-id';
-			const tagIds = ['tag1', 'tag2'];
-
-			workflowsStore.workflowId = workflowId;
-			workflowsStore.workflowName = 'Test Workflow';
-			workflowsStore.allNodes = [];
-			workflowsStore.isWorkflowActive = false;
-			workflowsStore.workflow.settings = { executionOrder: 'v1' };
-			workflowsStore.workflow.versionId = 'v1';
-			workflowsStore.pinnedWorkflowData = {};
-
-			const documentId = createWorkflowDocumentId(workflowId);
-			const workflowDocumentStore = useWorkflowDocumentStore(documentId);
-			Object.defineProperty(workflowDocumentStore, 'connectionsBySourceNode', {
-				value: {},
-				configurable: true,
-			});
-
-			// Note: createTestingPinia() stubs actions by default, so setTags()/setSettings() won't work
-			Object.defineProperty(workflowDocumentStore, 'tags', {
-				value: tagIds,
-			});
-			vi.mocked(workflowDocumentStore.getSettingsSnapshot).mockReturnValue({
-				executionOrder: 'v1',
-			});
-
-			const { getWorkflowDataToSave } = useWorkflowHelpers();
-			const workflowData = await getWorkflowDataToSave();
-
-			expect(workflowData.tags).toEqual(tagIds);
-			expect(workflowData.id).toBe(workflowId);
 		});
 	});
 
@@ -388,7 +323,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return null if no conflicts', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [],
 			} as unknown as IWorkflowDb);
 			expect(await workflowHelpers.checkConflictingWebhooks('12345')).toEqual(null);
@@ -397,7 +332,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return conflicting webhook data and workflow id is different', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -436,7 +371,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return conflicting webhook data and workflow id is different in trigger', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: SLACK_TRIGGER_NODE_TYPE,
@@ -469,7 +404,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return conflicting webhook data and workflow id is different in chat', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: CHAT_TRIGGER_NODE_TYPE,
@@ -502,7 +437,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return null if webhook already exist but workflow id is the same', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -537,7 +472,7 @@ describe('useWorkflowHelpers', () => {
 			const workflowHelpers = useWorkflowHelpers();
 			const uiStore = mockedStore(useUIStore);
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: 'n8n-nodes-base.formTrigger',
@@ -557,7 +492,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return conflicting webhook data and workflow id is different with FORM_TRIGGER_NODE_TYPE', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: 'n8n-nodes-base.formTrigger',
@@ -598,7 +533,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return null if webhook already exist but workflow id is the same with FORM_TRIGGER_NODE_TYPE', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: 'n8n-nodes-base.formTrigger',
@@ -623,7 +558,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return trigger.parameters.path when both trigger.parameters.path and trigger.webhookId are strings', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -648,7 +583,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return trigger.webhookId when trigger.parameters.path is an empty string', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -673,7 +608,7 @@ describe('useWorkflowHelpers', () => {
 		it('should find conflicting webhook data with multiple methods', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -714,7 +649,7 @@ describe('useWorkflowHelpers', () => {
 		it('should return null if no conflicts with multiple methods', async () => {
 			const workflowHelpers = useWorkflowHelpers();
 			uiStore.markStateClean();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -733,7 +668,7 @@ describe('useWorkflowHelpers', () => {
 
 		it('should fallback to GET, POST if httpMethod is not set and multipleMethods is true', async () => {
 			const workflowHelpers = useWorkflowHelpers();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -759,7 +694,7 @@ describe('useWorkflowHelpers', () => {
 
 		it('should fallback to GET if httpMethod is not set and multipleMethods is false', async () => {
 			const workflowHelpers = useWorkflowHelpers();
-			vi.spyOn(workflowsListStore, 'fetchWorkflow').mockResolvedValue({
+			vi.spyOn(workflowsStore, 'fetchWorkflow').mockResolvedValue({
 				nodes: [
 					{
 						type: WEBHOOK_NODE_TYPE,
@@ -1053,13 +988,9 @@ describe('useWorkflowHelpers', () => {
 			const inputName = 'main';
 			const runIndex = 0;
 
-			workflowsStore.workflowId = 'test-workflow';
-			const workflowDocumentStore = useWorkflowDocumentStore(
-				createWorkflowDocumentId('test-workflow'),
-			);
-			vi.mocked(workflowDocumentStore.getPinDataSnapshot).mockReturnValue({
+			workflowsStore.pinnedWorkflowData = {
 				ParentNode: [{ json: { key: 'value' } }],
-			});
+			};
 
 			const result = executeData({}, parentNodes, currentNode, inputName, runIndex);
 
@@ -1075,6 +1006,7 @@ describe('useWorkflowHelpers', () => {
 			const inputName = 'main';
 			const runIndex = 0;
 
+			workflowsStore.pinnedWorkflowData = undefined;
 			workflowsStore.getWorkflowRunData = {
 				ParentNode: [
 					{
@@ -1114,6 +1046,7 @@ describe('useWorkflowHelpers', () => {
 			const runIndex = 0;
 			const parentRunIndex = 1;
 
+			workflowsStore.pinnedWorkflowData = undefined;
 			workflowsStore.getWorkflowRunData = {
 				ParentNode: [
 					{ data: {} } as never,
@@ -1155,6 +1088,7 @@ describe('useWorkflowHelpers', () => {
 			const inputName = 'main';
 			const runIndex = 0;
 
+			workflowsStore.pinnedWorkflowData = undefined;
 			workflowsStore.getWorkflowRunData = null;
 
 			const result = executeData({}, parentNodes, currentNode, inputName, runIndex);

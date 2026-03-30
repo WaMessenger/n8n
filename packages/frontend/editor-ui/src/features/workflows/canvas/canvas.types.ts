@@ -75,7 +75,6 @@ export type CanvasNodeDefaultRender = {
 		tooltip?: string;
 		dirtiness?: CanvasNodeDirtinessType;
 		icon?: NodeIconSource;
-		placeholder?: boolean;
 	}>;
 };
 
@@ -94,7 +93,7 @@ export type CanvasNodeStickyNoteRender = {
 	options: Partial<{
 		width: number;
 		height: number;
-		color: number | string; // 1-7 for presets, hex string for custom colors
+		color: number;
 		content: string;
 	}>;
 };
@@ -195,7 +194,6 @@ export type CanvasEventBusEvents = {
 		trackBulk?: boolean;
 	};
 	'create:sticky': never;
-	'deprecated:tab-shortcut': never;
 };
 
 export interface CanvasNodeInjectionData {

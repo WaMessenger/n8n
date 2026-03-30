@@ -1,8 +1,7 @@
 import { Logger } from '@n8n/backend-common';
-import { AuthenticatedRequest } from '@n8n/db';
-import { CredentialResolverError } from '@n8n/decorators';
+import { CredentialResolverDataNotFoundError } from '@n8n/decorators';
 import { Service } from '@n8n/di';
-import { NextFunction, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { Cipher } from 'n8n-core';
 import type {
 	ICredentialDataDecryptedObject,
@@ -18,16 +17,12 @@ import { DynamicCredentialResolverRegistry } from './credential-resolver-registr
 import { ResolverConfigExpressionService } from './resolver-config-expression.service';
 import { extractSharedFields } from './shared-fields';
 import type {
-	CredentialResolutionResult,
 	CredentialResolveMetadata,
 	ICredentialResolutionProvider,
 } from '../../../credentials/credential-resolution-provider.interface';
 import { DynamicCredentialResolverRepository } from '../database/repositories/credential-resolver.repository';
 import { DynamicCredentialsConfig } from '../dynamic-credentials.config';
 import { CredentialResolutionError } from '../errors/credential-resolution.error';
-import { CredentialResolverNotConfiguredError } from '../errors/credential-resolver-not-configured.error';
-import { CredentialResolverNotFoundError } from '../errors/credential-resolver-not-found.error';
-import { MissingExecutionContextError } from '../errors/missing-execution-context.error';
 
 /**
  * Service for resolving credentials dynamically via configured resolvers.
@@ -52,6 +47,7 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 	 * @param credentialsResolveMetadata The credential resolve metadata
 	 * @param staticData The decrypted static credential data
 	 * @param additionalData Additional workflow execution data for context and settings
+	 * @param canUseExternalSecrets Whether the credential can use external secrets for expression resolution
 	 * @returns Resolved credential data (either dynamic or static)
 	 * @throws {CredentialResolutionError} If resolution fails and fallback is not allowed
 	 */
@@ -60,18 +56,19 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 		staticData: ICredentialDataDecryptedObject,
 		executionContext?: IExecutionContext,
 		workflowSettings?: IWorkflowSettings,
-	): Promise<CredentialResolutionResult> {
+		canUseExternalSecrets?: boolean,
+	): Promise<ICredentialDataDecryptedObject> {
 		// Determine which resolver ID to use: credential's own resolver or workflow's fallback
 		const resolverId =
 			credentialsResolveMetadata.resolverId ?? workflowSettings?.credentialResolverId;
 
 		// Not resolvable - return static credentials
 		if (!credentialsResolveMetadata.isResolvable) {
-			return { data: staticData, isDynamic: false };
+			return staticData;
 		}
 
 		if (!resolverId) {
-			return this.handleResolverNotConfigured(credentialsResolveMetadata);
+			return this.handleMissingResolver(credentialsResolveMetadata, staticData, resolverId);
 		}
 
 		// Load resolver configuration
@@ -80,21 +77,21 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 		});
 
 		if (!resolverEntity) {
-			return this.handleResolverNotFound(credentialsResolveMetadata, resolverId);
+			return this.handleMissingResolver(credentialsResolveMetadata, staticData, resolverId);
 		}
 
 		// Get resolver instance from registry
 		const resolver = this.resolverRegistry.getResolverByTypename(resolverEntity.type);
 
 		if (!resolver) {
-			return this.handleResolverNotFound(credentialsResolveMetadata, resolverId);
+			return this.handleMissingResolver(credentialsResolveMetadata, staticData, resolverId);
 		}
 
 		// Build credential context from execution context
 		const credentialContext = this.buildCredentialContext(executionContext);
 
 		if (!credentialContext) {
-			return this.handleMissingContext(credentialsResolveMetadata);
+			return this.handleMissingContext(credentialsResolveMetadata, staticData);
 		}
 
 		try {
@@ -109,7 +106,10 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 			const parsedConfig = jsonParse<Record<string, unknown>>(decryptedConfig);
 
 			// Resolve expressions in resolver configuration using global data only
-			const resolverConfig = await this.expressionService.resolve(parsedConfig);
+			const resolverConfig = await this.expressionService.resolve(
+				parsedConfig,
+				canUseExternalSecrets ?? false,
+			);
 
 			// Attempt dynamic resolution
 			const dynamicData = await resolver.getSecret(
@@ -137,9 +137,9 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 			}
 
 			// Adds and override static data with dynamically resolved data
-			return { data: { ...staticData, ...dynamicData }, isDynamic: true };
+			return { ...staticData, ...dynamicData };
 		} catch (error) {
-			return this.handleResolutionError(credentialsResolveMetadata, error, resolverId);
+			return this.handleResolutionError(credentialsResolveMetadata, staticData, error, resolverId);
 		}
 	}
 
@@ -164,35 +164,36 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 	}
 
 	/**
-	 * Throws when resolution fails inside getSecret().
-	 * - CredentialResolutionError subtypes (e.g. IdentifierValidationError)
-	 *   → rethrown with credential name prepended to the message
-	 * - CredentialResolverDataNotFoundError → rethrown with credential name prepended to the message
-	 * - Anything else → generic CredentialResolutionError (no internal detail surfaced)
+	 * Handles resolution errors with fallback logic
 	 */
 	private handleResolutionError(
 		credentialsResolveMetadata: CredentialResolveMetadata,
+		staticData: ICredentialDataDecryptedObject,
 		error: unknown,
 		resolverId: string,
-	): never {
-		this.logger.debug('Dynamic credential resolution failed', {
+	): ICredentialDataDecryptedObject {
+		const isDataNotFound = error instanceof CredentialResolverDataNotFoundError;
+
+		if (credentialsResolveMetadata.resolvableAllowFallback) {
+			this.logger.debug('Dynamic credential resolution failed, falling back to static', {
+				credentialId: credentialsResolveMetadata.id,
+				credentialName: credentialsResolveMetadata.name,
+				resolverId,
+				resolverSource: credentialsResolveMetadata.resolverId ? 'credential' : 'workflow',
+				error: error instanceof Error ? error.message : String(error),
+				isDataNotFound,
+			});
+			return staticData;
+		}
+
+		this.logger.debug('Dynamic credential resolution failed without fallback', {
 			credentialId: credentialsResolveMetadata.id,
 			credentialName: credentialsResolveMetadata.name,
 			resolverId,
 			resolverSource: credentialsResolveMetadata.resolverId ? 'credential' : 'workflow',
-			error: error instanceof Error ? error.message : String(error),
+			error,
 		});
 
-		// Known errors from both the CLI and resolver SDK layers.
-		// User-facing, safe to propagate details.
-		if (error instanceof CredentialResolutionError || error instanceof CredentialResolverError) {
-			throw new CredentialResolutionError(
-				`Failed to resolve dynamic credentials for "${credentialsResolveMetadata.name}": ${error.message}`,
-				{ cause: error },
-			);
-		}
-
-		// Internal errors (network, crypto, DB, config validation) must not leak details to the user.
 		throw new CredentialResolutionError(
 			`Failed to resolve dynamic credentials for "${credentialsResolveMetadata.name}"`,
 			{ cause: error },
@@ -200,48 +201,46 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 	}
 
 	/**
-	 * Throws when the credential is resolvable but no resolver ID is configured
-	 * on the credential or the workflow settings.
+	 * Handles missing resolver with fallback logic
 	 */
-	private handleResolverNotConfigured(
+	private handleMissingResolver(
 		credentialsResolveMetadata: CredentialResolveMetadata,
-	): never {
-		this.logger.debug('No resolver configured for dynamic credential', {
-			credentialId: credentialsResolveMetadata.id,
-			credentialName: credentialsResolveMetadata.name,
-		});
+		staticData: ICredentialDataDecryptedObject,
+		resolverId?: string,
+	): ICredentialDataDecryptedObject {
+		if (credentialsResolveMetadata.resolvableAllowFallback) {
+			this.logger.debug('Resolver not found, falling back to static credentials', {
+				credentialId: credentialsResolveMetadata.id,
+				credentialName: credentialsResolveMetadata.name,
+				resolverId,
+				resolverSource: credentialsResolveMetadata.resolverId ? 'credential' : 'workflow',
+			});
+			return staticData;
+		}
 
-		throw new CredentialResolverNotConfiguredError(credentialsResolveMetadata.name);
+		throw new CredentialResolutionError(
+			`Resolver "${resolverId ?? 'unknown'}" not found for credential "${credentialsResolveMetadata.name}"`,
+		);
 	}
 
 	/**
-	 * Throws when a resolver ID is set but the entity no longer exists in the DB
-	 * or the resolver type is not registered.
+	 * Handles missing execution context with fallback logic
 	 */
-	private handleResolverNotFound(
+	private handleMissingContext(
 		credentialsResolveMetadata: CredentialResolveMetadata,
-		resolverId: string,
-	): never {
-		this.logger.debug('Resolver not found for dynamic credential', {
-			credentialId: credentialsResolveMetadata.id,
-			credentialName: credentialsResolveMetadata.name,
-			resolverId,
-			resolverSource: credentialsResolveMetadata.resolverId ? 'credential' : 'workflow',
-		});
+		staticData: ICredentialDataDecryptedObject,
+	): ICredentialDataDecryptedObject {
+		if (credentialsResolveMetadata.resolvableAllowFallback) {
+			this.logger.debug('No execution context available, falling back to static credentials', {
+				credentialId: credentialsResolveMetadata.id,
+				credentialName: credentialsResolveMetadata.name,
+			});
+			return staticData;
+		}
 
-		throw new CredentialResolverNotFoundError(credentialsResolveMetadata.name, resolverId);
-	}
-
-	/**
-	 * Throws when no execution context (or credentials field within it) is available.
-	 */
-	private handleMissingContext(credentialsResolveMetadata: CredentialResolveMetadata): never {
-		this.logger.debug('No execution context available for dynamic credential', {
-			credentialId: credentialsResolveMetadata.id,
-			credentialName: credentialsResolveMetadata.name,
-		});
-
-		throw new MissingExecutionContextError(credentialsResolveMetadata.name);
+		throw new CredentialResolutionError(
+			`Cannot resolve dynamic credentials without execution context for "${credentialsResolveMetadata.name}"`,
+		);
 	}
 
 	/**
@@ -251,11 +250,7 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 	getDynamicCredentialsEndpointsMiddleware() {
 		const { endpointAuthToken } = this.dynamicCredentialConfig;
 		if (!endpointAuthToken?.trim()) {
-			return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-				// If a user was authenticated for this request, we allow access irrelevant of the static authentication
-				if (req.user) {
-					return next();
-				}
+			return (_req: Request, res: Response, _next: NextFunction) => {
 				this.logger.error(
 					'Dynamic credentials external endpoints require an endpoint auth token. Please set the N8N_DYNAMIC_CREDENTIALS_ENDPOINT_AUTH_TOKEN environment variable to enable access.',
 				);
@@ -266,17 +261,6 @@ export class DynamicCredentialService implements ICredentialResolutionProvider {
 			};
 		}
 
-		const staticAuthMiddlware = StaticAuthService.getStaticAuthMiddleware(
-			endpointAuthToken,
-			'x-authorization',
-		)!;
-
-		return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-			// If a user was authenticated for this request, we allow access irrelevant of the static authentication
-			if (req.user) {
-				return next();
-			}
-			return staticAuthMiddlware(req, res, next);
-		};
+		return StaticAuthService.getStaticAuthMiddleware(endpointAuthToken, 'x-authorization')!;
 	}
 }

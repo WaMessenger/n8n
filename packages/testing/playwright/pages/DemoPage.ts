@@ -1,10 +1,14 @@
 import { BasePage } from './BasePage';
 
 export class DemoPage extends BasePage {
-	async goto(theme?: 'dark' | 'light') {
+	async visitDemoPage(theme?: 'dark' | 'light') {
 		const query = theme ? `?theme=${theme}` : '';
 		await this.page.goto('/workflows/demo' + query);
-		await this.page.getByTestId('canvas-background').waitFor({ state: 'visible' });
+		await this.getBody().waitFor({ state: 'visible' });
+		await this.page.evaluate(() => {
+			// @ts-expect-error - this is a custom property added by the demo page
+			window.preventNodeViewBeforeUnload = true;
+		});
 	}
 
 	/**

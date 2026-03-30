@@ -19,9 +19,6 @@
                         "source": {
                             "type": "string"
                         },
-                        "sourceId": {
-                            "type": "string"
-                        },
                         "timestamp": {
                             "type": "integer"
                         },
@@ -82,5 +79,5 @@
             }
         }
     },
-    "version": 2
+    "version": 1
 }

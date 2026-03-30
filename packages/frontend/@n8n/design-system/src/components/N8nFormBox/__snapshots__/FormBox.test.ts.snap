@@ -78,33 +78,33 @@ exports[`FormBox > should render the component 1`] = `
                 class=""
               >
                 <div
-                  class="n8n-input inputContainer small"
+                  class="el-input el-input--small n8n-input"
                 >
-                  <!-- Prepend slot (outside input container, before) -->
+                  <!-- input -->
+                  
+                  <!-- prepend slot -->
                   <!--v-if-->
-                  <!-- Input wrapper (holds border, contains prefix/input/suffix) -->
                   <div
-                    class="n8n-input__wrapper inputWrapper"
+                    class="el-input__wrapper"
                   >
-                    <!-- Prefix slot -->
+                    <!-- prefix slot -->
                     <!--v-if-->
-                    <!-- Input element -->
                     <input
                       autocomplete="email"
-                      class="input"
-                      id="name"
+                      class="el-input__inner"
                       name="name"
                       placeholder=""
+                      rows="2"
+                      tabindex="0"
+                      title=""
                       type="text"
-                      value=""
                     />
-                    <!-- Suffix slot -->
-                    <!--v-if-->
-                    <!-- Clear button -->
+                    <!-- suffix slot -->
                     <!--v-if-->
                   </div>
-                  <!-- Append slot (outside input container, after) -->
+                  <!-- append slot -->
                   <!--v-if-->
+                  
                 </div>
               </div>
               <!--v-if-->
@@ -164,33 +164,33 @@ exports[`FormBox > should render the component 1`] = `
                 class=""
               >
                 <div
-                  class="n8n-input inputContainer medium"
+                  class="el-input el-input--default n8n-input"
                 >
-                  <!-- Prepend slot (outside input container, before) -->
+                  <!-- input -->
+                  
+                  <!-- prepend slot -->
                   <!--v-if-->
-                  <!-- Input wrapper (holds border, contains prefix/input/suffix) -->
                   <div
-                    class="n8n-input__wrapper inputWrapper"
+                    class="el-input__wrapper"
                   >
-                    <!-- Prefix slot -->
+                    <!-- prefix slot -->
                     <!--v-if-->
-                    <!-- Input element -->
                     <input
                       autocomplete="email"
-                      class="input"
-                      id="email"
+                      class="el-input__inner"
                       name="email"
                       placeholder=""
+                      rows="2"
+                      tabindex="0"
+                      title=""
                       type="email"
-                      value=""
                     />
-                    <!-- Suffix slot -->
-                    <!--v-if-->
-                    <!-- Clear button -->
+                    <!-- suffix slot -->
                     <!--v-if-->
                   </div>
-                  <!-- Append slot (outside input container, after) -->
+                  <!-- append slot -->
                   <!--v-if-->
+                  
                 </div>
               </div>
               <!--v-if-->
@@ -250,33 +250,33 @@ exports[`FormBox > should render the component 1`] = `
                 class=""
               >
                 <div
-                  class="n8n-input inputContainer large ph-no-capture"
+                  class="el-input el-input--large n8n-input ph-no-capture"
                 >
-                  <!-- Prepend slot (outside input container, before) -->
+                  <!-- input -->
+                  
+                  <!-- prepend slot -->
                   <!--v-if-->
-                  <!-- Input wrapper (holds border, contains prefix/input/suffix) -->
                   <div
-                    class="n8n-input__wrapper inputWrapper"
+                    class="el-input__wrapper"
                   >
-                    <!-- Prefix slot -->
+                    <!-- prefix slot -->
                     <!--v-if-->
-                    <!-- Input element -->
                     <input
                       autocomplete="current-password"
-                      class="input"
-                      id="password"
+                      class="el-input__inner"
                       name="password"
                       placeholder=""
+                      rows="2"
+                      tabindex="0"
+                      title=""
                       type="password"
-                      value=""
                     />
-                    <!-- Suffix slot -->
-                    <!--v-if-->
-                    <!-- Clear button -->
+                    <!-- suffix slot -->
                     <!--v-if-->
                   </div>
-                  <!-- Append slot (outside input container, after) -->
+                  <!-- append slot -->
                   <!--v-if-->
+                  
                 </div>
               </div>
               <!--v-if-->

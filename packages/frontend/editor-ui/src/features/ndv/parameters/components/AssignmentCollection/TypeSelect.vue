@@ -14,11 +14,11 @@ import {
 interface Props {
 	modelValue: string;
 	isReadOnly?: boolean;
-	isStacked?: boolean;
+	stacked?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-	isStacked: false,
+	stacked: false,
 });
 
 const emit = defineEmits<{
@@ -48,7 +48,10 @@ const onSelect = (type: string): void => {
 </script>
 
 <template>
-	<div :class="$style.wrapper" data-test-id="assignment-type-select">
+	<div
+		:class="{ [$style.wrapper]: true, [$style.stacked]: stacked }"
+		data-test-id="assignment-type-select"
+	>
 		<N8nDropdownMenu
 			:items="menuItems"
 			:disabled="isReadOnly"
@@ -76,9 +79,14 @@ const onSelect = (type: string): void => {
 
 <style lang="scss" module>
 .wrapper {
+	--parameter-input-options--height: 22px;
 	width: 100%;
 	height: 100%;
-	padding-top: var(--parameter-input-options--height, 22px);
+	padding-top: var(--parameter-input-options--height);
+
+	&.stacked {
+		padding-top: 0;
+	}
 }
 
 .trigger {

@@ -16,7 +16,7 @@ export class AuthIdentity extends WithTimestamps {
 	)
 	user: User;
 
-	@PrimaryColumn({ length: 255 })
+	@PrimaryColumn()
 	providerId: string;
 
 	@PrimaryColumn()

@@ -1,34 +1,21 @@
-import { ref, toValue, type MaybeRef } from 'vue';
+import { ref, type Ref } from 'vue';
 
-export function useFileDrop(
-	canAcceptFiles: MaybeRef<boolean>,
-	onFilesDropped: (files: File[]) => void,
-	acceptedTypes?: MaybeRef<string[]>,
-) {
+export function useFileDrop(canAcceptFiles: Ref<boolean>, onFilesDropped: (files: File[]) => void) {
 	const isDragging = ref(false);
-	const isDraggingUnsupported = ref(false);
 
 	function handleDragEnter(e: DragEvent) {
-		if (!toValue(canAcceptFiles)) {
+		if (!canAcceptFiles.value) {
 			return;
 		}
 
 		// Check if dragging files (not text or other content)
 		if (e.dataTransfer?.types.includes('Files')) {
 			isDragging.value = true;
-
-			const accepted = toValue(acceptedTypes);
-			if (accepted && e.dataTransfer.items) {
-				const fileItems = Array.from(e.dataTransfer.items).filter((i) => i.kind === 'file');
-				isDraggingUnsupported.value =
-					fileItems.length > 0 &&
-					fileItems.every((i) => i.type !== '' && !accepted.includes(i.type));
-			}
 		}
 	}
 
 	function handleDragLeave(e: DragEvent) {
-		if (!toValue(canAcceptFiles)) {
+		if (!canAcceptFiles.value) {
 			return;
 		}
 
@@ -41,11 +28,10 @@ export function useFileDrop(
 		}
 
 		isDragging.value = false;
-		isDraggingUnsupported.value = false;
 	}
 
 	function handleDragOver(e: DragEvent) {
-		if (!toValue(canAcceptFiles)) {
+		if (!canAcceptFiles.value) {
 			return;
 		}
 
@@ -57,9 +43,8 @@ export function useFileDrop(
 		e.preventDefault();
 		e.stopPropagation();
 		isDragging.value = false;
-		isDraggingUnsupported.value = false;
 
-		if (!toValue(canAcceptFiles)) {
+		if (!canAcceptFiles.value) {
 			return;
 		}
 
@@ -72,7 +57,7 @@ export function useFileDrop(
 	}
 
 	function handlePaste(e: ClipboardEvent) {
-		if (!toValue(canAcceptFiles)) {
+		if (!canAcceptFiles.value) {
 			return;
 		}
 
@@ -103,7 +88,6 @@ export function useFileDrop(
 
 	return {
 		isDragging,
-		isDraggingUnsupported,
 		handleDragEnter,
 		handleDragLeave,
 		handleDragOver,

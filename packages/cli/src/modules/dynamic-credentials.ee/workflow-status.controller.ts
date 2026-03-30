@@ -4,11 +4,10 @@ import { Request, Response } from 'express';
 import { BadRequestError } from '@/errors/response-errors/bad-request.error';
 import { CredentialResolverWorkflowService } from './services/credential-resolver-workflow.service';
 import { WorkflowExecutionStatus } from '@n8n/api-types';
-import { getDynamicCredentialMiddlewares } from './utils';
+import { getBearerToken, getDynamicCredentialMiddlewares } from './utils';
 import { UrlService } from '@/services/url.service';
 import { GlobalConfig } from '@n8n/config';
 import { DynamicCredentialCorsService } from './services/dynamic-credential-cors.service';
-import { DynamicCredentialWebService } from './services/dynamic-credential-web.service';
 
 @RestController('/workflows')
 export class WorkflowStatusController {
@@ -17,7 +16,6 @@ export class WorkflowStatusController {
 		private readonly urlService: UrlService,
 		private readonly globalConfig: GlobalConfig,
 		private readonly dynamicCredentialCorsService: DynamicCredentialCorsService,
-		private readonly dynamicCredentialWebService: DynamicCredentialWebService,
 	) {}
 
 	/**
@@ -40,13 +38,13 @@ export class WorkflowStatusController {
 	 * @throws {BadRequestError} When authorization header is missing or malformed
 	 */
 	@Get('/:workflowId/execution-status', {
-		allowUnauthenticated: true,
+		skipAuth: true,
 		middlewares: getDynamicCredentialMiddlewares(),
 	})
 	async checkWorkflowForExecution(req: Request, res: Response): Promise<WorkflowExecutionStatus> {
 		this.dynamicCredentialCorsService.applyCorsHeadersIfEnabled(req, res, ['get', 'options']);
 		const workflowId = req.params['workflowId'];
-		const credentialContext = this.dynamicCredentialWebService.getCredentialContextFromRequest(req);
+		const token = getBearerToken(req);
 
 		if (!workflowId) {
 			throw new BadRequestError('Workflow ID is missing');
@@ -54,7 +52,7 @@ export class WorkflowStatusController {
 
 		const status = await this.credentialResolverWorkflowService.getWorkflowStatus(
 			workflowId,
-			credentialContext,
+			token,
 		);
 
 		const isReady = status.every((s) => s.status === 'configured');
@@ -70,12 +68,8 @@ export class WorkflowStatusController {
 				credentialName: s.credentialName,
 				credentialStatus: s.status,
 				credentialType: s.credentialType,
-				...(s.resolverId
-					? {
-							authorizationUrl: `${basePath}/${restPath}/credentials/${s.credentialId}/authorize?resolverId=${encodeURIComponent(s.resolverId)}`,
-							revokeUrl: `${basePath}/${restPath}/credentials/${s.credentialId}/revoke?resolverId=${encodeURIComponent(s.resolverId)}`,
-						}
-					: {}),
+				authorizationUrl: `${basePath}/${restPath}/credentials/${s.credentialId}/authorize?resolverId=${encodeURIComponent(s.resolverId)}`,
+				revokeUrl: `${basePath}/${restPath}/credentials/${s.credentialId}/revoke?resolverId=${encodeURIComponent(s.resolverId)}`,
 			})),
 		};
 		return executionStatus;

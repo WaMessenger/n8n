@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { useDocumentTitle } from '@/app/composables/useDocumentTitle';
 import ProjectSharing from '@/features/collaboration/projects/components/ProjectSharing.vue';
-import type { ProjectSharingData } from '@/features/collaboration/projects/projects.types';
-import type { ProjectListItem } from '@/features/collaboration/projects/projects.types';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
-import { useAvailableProjectSearch } from '@/features/collaboration/projects/projects.utils';
+import type { ProjectSharingData } from '@/features/collaboration/projects/projects.types';
 import InsightsSummary from '@/features/execution/insights/components/InsightsSummary.vue';
 import { useInsightsStore } from '@/features/execution/insights/insights.store';
 import type { DateValue } from '@internationalized/date';
-import { getLocalTimeZone, today } from '@internationalized/date';
+import { getLocalTimeZone, now, toCalendarDateTime, today } from '@internationalized/date';
 import type { InsightsSummaryType } from '@n8n/api-types';
 import { useI18n } from '@n8n/i18n';
 import {
@@ -22,7 +20,7 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 import { INSIGHT_TYPES } from '../insights.constants';
-import { getAdjustedDateRange, getTimeRangeLabels, timeRangeMappings } from '../insights.utils';
+import { getTimeRangeLabels, timeRangeMappings } from '../insights.utils';
 import InsightsDataRangePicker from './InsightsDataRangePicker.vue';
 
 import { N8nHeading, N8nSpinner } from '@n8n/design-system';
@@ -63,6 +61,7 @@ const i18n = useI18n();
 
 const insightsStore = useInsightsStore();
 const projectsStore = useProjectsStore();
+
 const isTimeSavedRoute = computed(() => route.params.insightType === INSIGHT_TYPES.TIME_SAVED);
 
 const chartComponents = computed(() => ({
@@ -123,10 +122,17 @@ const range = shallowRef<{
 });
 
 /**
- * Converts the range to adjusted Date objects for API calls
+ * Converts the range to a UTC date range with the current time
  */
 const getFilteredRange = () => {
-	return getAdjustedDateRange(range.value);
+	const timezone = getLocalTimeZone();
+	const startDate = toCalendarDateTime(range.value.start, now(timezone)).toDate(timezone);
+	const endDate = toCalendarDateTime(range.value.end, now(timezone)).toDate(timezone);
+
+	return {
+		startDate,
+		endDate,
+	};
 };
 
 const fetchPaginatedTableData = ({
@@ -192,20 +198,18 @@ watch(
 onMounted(() => {
 	useDocumentTitle().set(i18n.baseText('insights.heading'));
 });
+onBeforeMount(async () => {
+	await projectsStore.getAvailableProjects();
+});
+
 // Must be *only* <email> — no extra text before or after
 const emailPattern = /^<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>$/;
 
-const searchFn = useAvailableProjectSearch();
-const filterFn = (project: ProjectListItem) =>
-	!!project.name && !emailPattern.test(project.name.trim());
-
-onBeforeMount(async () => {
-	// Members filter locally over myProjects — preload them.
-	// Admins use remote search, so skip the unpaginated GET /projects call.
-	if (!projectsStore.globalProjectPermissions.list) {
-		await projectsStore.getAvailableProjects();
-	}
-});
+const projects = computed(() =>
+	projectsStore.availableProjects.filter(
+		(project) => project.name && !emailPattern.test(project.name.trim()),
+	),
+);
 </script>
 
 <template>
@@ -218,8 +222,7 @@ onBeforeMount(async () => {
 			<div class="mt-s" style="display: flex; gap: 12px; align-items: center">
 				<ProjectSharing
 					v-model="selectedProject"
-					:search-fn="searchFn"
-					:filter-fn="filterFn"
+					:projects="projects"
 					:placeholder="i18n.baseText('insights.dashboard.search.placeholder')"
 					:empty-options-text="i18n.baseText('projects.sharing.noMatchingProjects')"
 					size="mini"

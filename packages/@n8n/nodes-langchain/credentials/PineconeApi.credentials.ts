@@ -8,7 +8,7 @@ import type {
 export class PineconeApi implements ICredentialType {
 	name = 'pineconeApi';
 
-	displayName = 'Pinecone API';
+	displayName = 'PineconeApi';
 
 	documentationUrl = 'pinecone';
 

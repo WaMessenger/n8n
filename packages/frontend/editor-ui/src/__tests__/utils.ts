@@ -156,7 +156,7 @@ export const getTooltip = () => {
 /**
  * Query version that returns null if not found
  */
-export const queryTooltip = () => document.querySelector('.n8n-tooltip');
+export const queryTooltip = () => document.querySelector('.n8n-tooltip') as HTMLElement | null;
 
 /**
  * Get a within() wrapper for querying inside the tooltip

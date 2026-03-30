@@ -19,10 +19,10 @@ function onImportCurlClicked() {
 <template>
 	<div :class="$style.importSection">
 		<N8nButton
-			variant="subtle"
+			type="secondary"
 			:label="i18n.baseText('importCurlParameter.label')"
 			:disabled="isReadOnly"
-			size="xsmall"
+			size="mini"
 			@click="onImportCurlClicked"
 		/>
 	</div>

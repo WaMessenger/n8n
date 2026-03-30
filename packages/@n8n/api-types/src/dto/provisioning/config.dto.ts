@@ -1,6 +1,5 @@
 import { z } from 'zod';
-
-import { Z } from '../../zod-class';
+import { Z } from 'zod-class';
 
 export class ProvisioningConfigDto extends Z.class({
 	scopesProvisionInstanceRole: z.boolean(),

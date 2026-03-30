@@ -9,7 +9,7 @@ describe('InputTriple.vue', () => {
 	});
 
 	it('renders layout correctly', async () => {
-		const { getByText } = renderComponent({
+		const { container } = renderComponent({
 			props: { middleWidth: '200px' },
 			slots: {
 				left: '<div>left</div>',
@@ -18,17 +18,13 @@ describe('InputTriple.vue', () => {
 			},
 		});
 
-		expect(getByText('left')).toBeInTheDocument();
-		expect(getByText('middle')).toBeInTheDocument();
-		expect(getByText('right')).toBeInTheDocument();
-
-		// Check that middle slot has custom width via inline style
-		const middleSlot = getByText('middle').parentElement;
-		expect(middleSlot).toHaveStyle('flex-basis: 200px');
+		expect(container.querySelector('.triple')).toBeInTheDocument();
+		expect(container.querySelectorAll('.item')).toHaveLength(3);
+		expect(container.querySelector('.middle')).toHaveStyle('flex-basis: 200px');
 	});
 
 	it('does not render missing slots', async () => {
-		const { getByText, queryByText } = renderComponent({
+		const { container } = renderComponent({
 			props: { middleWidth: '200px' },
 			slots: {
 				left: '<div>left</div>',
@@ -36,8 +32,7 @@ describe('InputTriple.vue', () => {
 			},
 		});
 
-		expect(getByText('left')).toBeInTheDocument();
-		expect(getByText('middle')).toBeInTheDocument();
-		expect(queryByText('right')).not.toBeInTheDocument();
+		expect(container.querySelector('.triple')).toBeInTheDocument();
+		expect(container.querySelectorAll('.item')).toHaveLength(2);
 	});
 });

@@ -5,6 +5,17 @@ import { Config, Env, Nested } from '../decorators';
 const dbLoggingOptionsSchema = z.enum(['query', 'error', 'schema', 'warn', 'info', 'log', 'all']);
 type DbLoggingOptions = z.infer<typeof dbLoggingOptionsSchema>;
 
+class MySqlMariaDbNotSupportedError extends Error {
+	// Workaround to not get this reported to Sentry
+	readonly cause: { level: 'warning' } = {
+		level: 'warning',
+	};
+
+	constructor() {
+		super('MySQL and MariaDB have been removed. Please migrate to PostgreSQL.');
+	}
+}
+
 @Config
 class LoggingConfig {
 	/** Whether database logging is enabled. */
@@ -12,12 +23,14 @@ class LoggingConfig {
 	enabled: boolean = false;
 
 	/**
-	 * Database logging verbosity. Only applies when `DB_LOGGING_MAX_EXECUTION_TIME` is greater than 0.
+	 * Database logging level. Requires `DB_LOGGING_MAX_EXECUTION_TIME` to be higher than `0`.
 	 */
 	@Env('DB_LOGGING_OPTIONS', dbLoggingOptionsSchema)
 	options: DbLoggingOptions = 'error';
 
-	/** Only log queries that run longer than this many milliseconds. Set to 0 to disable slow-query logging. */
+	/**
+	 * Only queries that exceed this time (ms) will be logged. Set `0` to disable.
+	 */
 	@Env('DB_LOGGING_MAX_EXECUTION_TIME')
 	maxQueryExecutionTime: number = 0;
 }
@@ -25,110 +38,135 @@ class LoggingConfig {
 @Config
 class PostgresSSLConfig {
 	/**
-	 * Whether to use SSL/TLS for the Postgres connection.
-	 * Defaults to true if any of the SSL cert/key/CA environment variables are set.
+	 * Whether to enable SSL.
+	 * If `DB_POSTGRESDB_SSL_CA`, `DB_POSTGRESDB_SSL_CERT`, or `DB_POSTGRESDB_SSL_KEY` are defined, `DB_POSTGRESDB_SSL_ENABLED` defaults to `true`.
 	 */
 	@Env('DB_POSTGRESDB_SSL_ENABLED')
 	enabled: boolean = false;
 
-	/** Path or contents of the CA certificate for Postgres SSL. */
+	/** SSL certificate authority */
 	@Env('DB_POSTGRESDB_SSL_CA')
 	ca: string = '';
 
-	/** Path or contents of the client certificate for Postgres SSL. */
+	/** SSL certificate */
 	@Env('DB_POSTGRESDB_SSL_CERT')
 	cert: string = '';
 
-	/** Path or contents of the client private key for Postgres SSL. */
+	/** SSL key */
 	@Env('DB_POSTGRESDB_SSL_KEY')
 	key: string = '';
 
-	/** Whether to reject Postgres connections when the server certificate cannot be verified. */
+	/** If unauthorized SSL connections should be rejected */
 	@Env('DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED')
 	rejectUnauthorized: boolean = true;
 }
 
 @Config
 class PostgresConfig {
-	/** Postgres database name. */
+	/** Postgres database name */
 	@Env('DB_POSTGRESDB_DATABASE')
 	database: string = 'n8n';
 
-	/** Postgres database host. */
+	/** Postgres database host */
 	@Env('DB_POSTGRESDB_HOST')
 	host: string = 'localhost';
 
-	/** Postgres database password. */
+	/** Postgres database password */
 	@Env('DB_POSTGRESDB_PASSWORD')
 	password: string = '';
 
-	/** Postgres database port. */
+	/** Postgres database port */
 	@Env('DB_POSTGRESDB_PORT')
 	port: number = 5432;
 
-	/** Postgres user name. */
+	/** Postgres database user */
 	@Env('DB_POSTGRESDB_USER')
 	user: string = 'postgres';
 
-	/** Postgres schema to use. */
+	/** Postgres database schema */
 	@Env('DB_POSTGRESDB_SCHEMA')
 	schema: string = 'public';
 
-	/** Maximum number of connections in the Postgres connection pool. */
+	/** Postgres database pool size */
 	@Env('DB_POSTGRESDB_POOL_SIZE')
 	poolSize: number = 2;
 
-	/** Timeout in milliseconds when establishing a new Postgres connection. */
+	/** Postgres connection timeout (ms) */
 	@Env('DB_POSTGRESDB_CONNECTION_TIMEOUT')
 	connectionTimeoutMs: number = 20_000;
 
-	/** Time in milliseconds after which an idle connection in the pool is closed. */
+	/** Postgres idle connection timeout (ms) */
 	@Env('DB_POSTGRESDB_IDLE_CONNECTION_TIMEOUT')
 	idleTimeoutMs: number = 30_000;
 
-	/** Maximum time in milliseconds for a single query. Queries exceeding this are cancelled. Set to 0 to disable. */
-	@Env('DB_POSTGRESDB_STATEMENT_TIMEOUT')
-	statementTimeoutMs: number = 5 * 60 * 1000; // 5 minutes
-
 	@Nested
 	ssl: PostgresSSLConfig;
+}
+
+@Config
+class MysqlConfig {
+	/** @deprecated MySQL database name */
+	@Env('DB_MYSQLDB_DATABASE')
+	database: string = 'n8n';
+
+	/** MySQL database host */
+	@Env('DB_MYSQLDB_HOST')
+	host: string = 'localhost';
+
+	/** MySQL database password */
+	@Env('DB_MYSQLDB_PASSWORD')
+	password: string = '';
+
+	/** MySQL database port */
+	@Env('DB_MYSQLDB_PORT')
+	port: number = 3306;
+
+	/** MySQL database user */
+	@Env('DB_MYSQLDB_USER')
+	user: string = 'root';
+
+	/** MySQL connection pool size */
+	@Env('DB_MYSQLDB_POOL_SIZE')
+	poolSize: number = 10;
 }
 
 const sqlitePoolSizeSchema = z.coerce.number().int().gte(1);
 
 @Config
 export class SqliteConfig {
-	/** Path to the SQLite database file. */
+	/** SQLite database file name */
 	@Env('DB_SQLITE_DATABASE')
 	database: string = 'database.sqlite';
 
-	/** Number of connections in the SQLite connection pool. Must be at least 1. */
+	/** SQLite database pool size. Must be equal to or higher than `1`. */
 	@Env('DB_SQLITE_POOL_SIZE', sqlitePoolSizeSchema)
 	poolSize: number = 3;
 
 	/**
-	 * Whether to run SQLite VACUUM on startup to reclaim space and optimize the file.
+	 * Run `VACUUM` on startup to rebuild the database, reducing file size and optimizing indexes.
 	 *
-	 * @warning Blocking operation; can significantly increase startup time.
+	 * @warning Long-running blocking operation that will increase startup time.
 	 */
 	@Env('DB_SQLITE_VACUUM_ON_STARTUP')
 	executeVacuumOnStartup: boolean = false;
 }
 
-const dbTypeSchema = z.enum(['sqlite', 'postgresdb']);
+const dbTypeSchema = z.enum(['sqlite', 'mariadb', 'mysqldb', 'postgresdb']);
 type DbType = z.infer<typeof dbTypeSchema>;
 
 @Config
 export class DatabaseConfig {
-	/** Database type: `sqlite` or `postgresdb`. */
+	/** Type of database to use */
 	@Env('DB_TYPE', dbTypeSchema)
 	type: DbType = 'sqlite';
 
-	/** Prefix prepended to all n8n table names (useful for shared databases). */
+	/** Prefix for table names */
 	@Env('DB_TABLE_PREFIX')
 	tablePrefix: string = '';
 
-	/** Interval in seconds between health-check pings to the database. */
+	/**
+	 * The interval in seconds to ping the database to check if the connection is still alive.
+	 */
 	@Env('DB_PING_INTERVAL_SECONDS')
 	pingIntervalSeconds: number = 2;
 
@@ -139,5 +177,14 @@ export class DatabaseConfig {
 	postgresdb: PostgresConfig;
 
 	@Nested
+	mysqldb: MysqlConfig;
+
+	@Nested
 	sqlite: SqliteConfig;
+
+	sanitize() {
+		if (this.type === 'mariadb' || this.type === 'mysqldb') {
+			throw new MySqlMariaDbNotSupportedError();
+		}
+	}
 }

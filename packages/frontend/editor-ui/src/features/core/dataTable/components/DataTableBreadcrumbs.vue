@@ -16,14 +16,9 @@ const BREADCRUMBS_SEPARATOR = '/';
 
 type Props = {
 	dataTable: DataTable;
-	readOnly: boolean;
 };
 
 const props = defineProps<Props>();
-
-defineEmits<{
-	imported: [];
-}>();
 
 const renameInput = useTemplateRef<{ forceFocus: () => void }>('renameInput');
 
@@ -34,10 +29,6 @@ const router = useRouter();
 const toast = useToast();
 
 const editableName = ref(props.dataTable.name);
-
-const isRenameDisabled = computed(
-	() => !dataTableStore.projectPermissions.dataTable.update || props.readOnly,
-);
 
 const project = computed(() => {
 	return props.dataTable.project ?? null;
@@ -127,8 +118,8 @@ watch(
 					data-test-id="data-table-header-name-input"
 					:placeholder="i18n.baseText('dataTable.add.input.name.label')"
 					:class="$style['breadcrumb-current']"
-					:read-only="readOnly"
-					:disabled="isRenameDisabled"
+					:read-only="false"
+					:disabled="false"
 					@update:model-value="onNameSubmit"
 				/>
 			</template>
@@ -136,11 +127,9 @@ watch(
 		<div :class="$style['data-table-actions']">
 			<DataTableActions
 				:data-table="props.dataTable"
-				:is-read-only="readOnly"
 				location="breadcrumbs"
 				@rename="onRename"
 				@on-deleted="onDelete"
-				@imported="$emit('imported')"
 			/>
 		</div>
 	</div>

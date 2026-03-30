@@ -28,16 +28,16 @@ if (!PROJECT_ID) {
 	process.exit(1);
 }
 
-async function fetchSpecPerformance(apiKey) {
-	const specs = [];
+async function fetchAllTests(apiKey) {
+	const tests = [];
 	let page = 0;
 	let hasMore = true;
 
 	const sevenDaysAgo = new Date();
 	sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-	while (hasMore && page < 100) {
-		const url = new URL(`${CURRENTS_API}/spec-files/${PROJECT_ID}`);
+	while (hasMore && page < 200) {
+		const url = new URL(`${CURRENTS_API}/tests/${PROJECT_ID}`);
 		url.searchParams.set('limit', '50');
 		url.searchParams.set('page', page.toString());
 		url.searchParams.set('date_start', sevenDaysAgo.toISOString());
@@ -50,15 +50,34 @@ async function fetchSpecPerformance(apiKey) {
 		if (!res.ok) throw new Error(`API error: ${res.status}`);
 		const data = await res.json();
 
-		// Filter to e2e specs only
-		const e2eSpecs = data.data.list.filter((s) => s.spec.startsWith('tests/e2e/'));
-		specs.push(...e2eSpecs);
+		tests.push(...data.data.list);
 		hasMore = data.data.nextPage !== false;
 		page++;
 
-		process.stdout.write(`\rFetched ${specs.length} e2e specs...`);
+		process.stdout.write(`\rFetched ${tests.length} tests...`);
 	}
 	console.log();
+
+	return tests;
+}
+
+function aggregateBySpec(tests) {
+	const specs = {};
+
+	for (const test of tests) {
+		// Only include e2e tests
+		if (!test.spec.startsWith('tests/e2e/')) continue;
+
+		if (!specs[test.spec]) {
+			specs[test.spec] = { totalDuration: 0, testCount: 0, totalFlaky: 0, executions: 0 };
+		}
+
+		const s = specs[test.spec];
+		s.totalDuration += test.metrics.avgDurationMs;
+		s.testCount++;
+		s.totalFlaky += test.metrics.flaky;
+		s.executions += test.metrics.executions;
+	}
 
 	return specs;
 }
@@ -71,9 +90,7 @@ function getPlaywrightSpecs() {
 			encoding: 'utf-8',
 			stdio: ['pipe', 'pipe', 'pipe'],
 		});
-		const specs = new Set(
-			[...output.matchAll(/› (tests\/e2e\/[^\s:]+\.spec\.ts)/g)].map((m) => m[1]),
-		);
+		const specs = new Set([...output.matchAll(/› (tests\/e2e\/[^\s:]+\.spec\.ts)/g)].map((m) => m[1]));
 		console.log(`Found ${specs.size} specs in Playwright`);
 		return specs;
 	} catch (e) {
@@ -90,7 +107,8 @@ async function main() {
 	}
 
 	const validSpecs = getPlaywrightSpecs();
-	const specMetrics = await fetchSpecPerformance(apiKey);
+	const tests = await fetchAllTests(apiKey);
+	const aggregated = aggregateBySpec(tests);
 
 	const output = {
 		updatedAt: new Date().toISOString(),
@@ -100,18 +118,17 @@ async function main() {
 	};
 
 	const staleSpecs = [];
-	for (const item of specMetrics) {
+	for (const [spec, data] of Object.entries(aggregated)) {
 		// Skip specs not in Playwright (deleted/isolated)
-		if (validSpecs && !validSpecs.has(item.spec)) {
-			staleSpecs.push(item.spec);
+		if (validSpecs && !validSpecs.has(spec)) {
+			staleSpecs.push(spec);
 			continue;
 		}
-		const duration =
-			item.metrics.avgDuration < 1000 ? DEFAULT_DURATION : Math.round(item.metrics.avgDuration);
-		output.specs[item.spec] = {
+		const duration = data.totalDuration < 1000 ? DEFAULT_DURATION : Math.round(data.totalDuration);
+		output.specs[spec] = {
 			avgDuration: duration,
-			testCount: item.metrics.suiteSize,
-			flakyRate: Math.round(item.metrics.flakeRate * 10000) / 10000,
+			testCount: data.testCount,
+			flakyRate: data.executions > 0 ? Math.round((data.totalFlaky / data.executions) * 10000) / 10000 : 0,
 		};
 	}
 
@@ -135,9 +152,7 @@ async function main() {
 		staleSpecs.forEach((s) => console.log(`  - ${s}`));
 	}
 	if (newSpecs.length) {
-		console.log(
-			`\nNew specs (in Playwright but not Currents, using ${DEFAULT_DURATION / 1000}s default):`,
-		);
+		console.log(`\nNew specs (in Playwright but not Currents, using ${DEFAULT_DURATION / 1000}s default):`);
 		newSpecs.forEach((s) => console.log(`  - ${s}`));
 	}
 }

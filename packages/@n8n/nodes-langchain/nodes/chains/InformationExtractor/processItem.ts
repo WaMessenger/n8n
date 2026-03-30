@@ -26,13 +26,8 @@ export async function processItem(
 		systemPromptTemplate?: string;
 	};
 
-	const escapedTemplate = (options.systemPromptTemplate ?? SYSTEM_PROMPT_TEMPLATE).replace(
-		/[{}]/g,
-		(match) => match + match,
-	);
-
 	const systemPromptTemplate = SystemMessagePromptTemplate.fromTemplate(
-		`${escapedTemplate}
+		`${options.systemPromptTemplate ?? SYSTEM_PROMPT_TEMPLATE}
 {format_instructions}`,
 	);
 

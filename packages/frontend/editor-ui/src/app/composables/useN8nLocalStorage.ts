@@ -8,13 +8,11 @@ type TabSettings = {
 	pageSize?: number;
 };
 
-export type LocalStorageTabKey = 'workflows' | 'credentials' | 'dataTable';
-
 // We are currently only saving workflow tab settings
 // but we are keeping the credentials tab settings here for future use
 export type WorkflowListPreferences = {
 	[projectId: string]: {
-		[tabName in LocalStorageTabKey]: TabSettings;
+		[tabName in 'workflows' | 'credentials']: TabSettings;
 	};
 };
 
@@ -32,7 +30,7 @@ export function useN8nLocalStorage() {
 
 	const saveProjectPreferencesToLocalStorage = (
 		projectId: string,
-		tabKey: LocalStorageTabKey,
+		tabKey: 'workflows' | 'credentials',
 		preferences: TabSettings,
 	) => {
 		const projectKey = getProjectKey(projectId);
@@ -57,7 +55,7 @@ export function useN8nLocalStorage() {
 
 	const loadProjectPreferencesFromLocalStorage = (
 		projectId: string,
-		tabKey: LocalStorageTabKey,
+		tabKey: 'workflows' | 'credentials',
 	) => {
 		const projectKey = getProjectKey(projectId);
 		if (!projectKey) {

@@ -73,7 +73,7 @@ describe('AiWorkflowBuilderService', () => {
 
 	const mockNodeTypeDescriptions: INodeTypeDescription[] = [
 		{
-			name: 'n8n-nodes-base.testNode',
+			name: 'TestNode',
 			displayName: 'Test Node',
 			description: 'A test node',
 			version: 1,
@@ -91,7 +91,7 @@ describe('AiWorkflowBuilderService', () => {
 			group: ['transform'],
 		},
 		{
-			name: 'n8n-nodes-base.hiddenNode',
+			name: 'HiddenNode',
 			displayName: 'Hidden Node',
 			description: 'A hidden node',
 			version: 1,
@@ -126,7 +126,7 @@ describe('AiWorkflowBuilderService', () => {
 			group: ['transform'],
 		},
 		{
-			name: 'n8n-nodes-base.testNodeTool',
+			name: 'TestNodeTool',
 			displayName: 'Test Tool Node',
 			description: 'Test tool node description',
 			version: 1,
@@ -141,17 +141,6 @@ describe('AiWorkflowBuilderService', () => {
 					default: '',
 				},
 			],
-			group: ['transform'],
-		},
-		{
-			name: 'community-nodes-test.someNode',
-			displayName: 'Community Node',
-			description: 'A community node that should be filtered out',
-			version: 1,
-			defaults: {},
-			inputs: [],
-			outputs: [],
-			properties: [],
 			group: ['transform'],
 		},
 	];
@@ -194,13 +183,7 @@ describe('AiWorkflowBuilderService', () => {
 		// Mock SessionManagerService
 		mockSessionManager = mock<SessionManagerService>();
 		(mockSessionManager.getCheckpointer as jest.Mock).mockReturnValue(mockMemorySaver);
-		(mockSessionManager.loadSessionMessages as jest.Mock).mockResolvedValue([]);
 		MockedSessionManagerService.mockImplementation(() => mockSessionManager);
-		// Mock the static generateThreadId method
-		MockedSessionManagerService.generateThreadId = jest.fn(
-			(workflowId?: string, userId?: string) =>
-				workflowId ? `workflow-${workflowId}-user-${userId ?? 'anonymous'}` : 'random-uuid',
-		);
 
 		// Mock WorkflowBuilderAgent - capture config and call onGenerationSuccess
 		MockedWorkflowBuilderAgent.mockImplementation((config) => {
@@ -223,7 +206,6 @@ describe('AiWorkflowBuilderService', () => {
 		// Create service instance
 		service = new AiWorkflowBuilderService(
 			mockNodeTypeDescriptions,
-			undefined, // sessionStorage
 			mockClient,
 			mockLogger,
 			'test-instance-id',
@@ -237,7 +219,6 @@ describe('AiWorkflowBuilderService', () => {
 		it('should initialize with provided dependencies', () => {
 			const testService = new AiWorkflowBuilderService(
 				mockNodeTypeDescriptions,
-				undefined, // sessionStorage
 				mockClient,
 				mockLogger,
 				'test-instance-id',
@@ -248,8 +229,7 @@ describe('AiWorkflowBuilderService', () => {
 
 			expect(testService).toBeInstanceOf(AiWorkflowBuilderService);
 			expect(MockedSessionManagerService).toHaveBeenCalledWith(
-				expect.arrayContaining([expect.objectContaining({ name: 'n8n-nodes-base.testNode' })]),
-				undefined, // sessionStorage
+				expect.arrayContaining([expect.objectContaining({ name: 'TestNode' })]),
 				mockLogger,
 			);
 		});
@@ -258,11 +238,7 @@ describe('AiWorkflowBuilderService', () => {
 			const testService = new AiWorkflowBuilderService(mockNodeTypeDescriptions);
 
 			expect(testService).toBeInstanceOf(AiWorkflowBuilderService);
-			expect(MockedSessionManagerService).toHaveBeenCalledWith(
-				expect.any(Array),
-				undefined,
-				undefined,
-			);
+			expect(MockedSessionManagerService).toHaveBeenCalledWith(expect.any(Array), undefined);
 		});
 
 		it('should filter out ignored types and hidden nodes except the data table', () => {
@@ -270,7 +246,6 @@ describe('AiWorkflowBuilderService', () => {
 
 			new AiWorkflowBuilderService(
 				mockNodeTypeDescriptions,
-				undefined, // sessionStorage
 				mockClient,
 				mockLogger,
 				'test-instance-id',
@@ -282,14 +257,9 @@ describe('AiWorkflowBuilderService', () => {
 			expect(MockedSessionManagerService).toHaveBeenCalledTimes(1);
 			const filteredNodeTypes = MockedSessionManagerService.mock.calls[0][0];
 
-			expect(
-				filteredNodeTypes.find((node) => node.name === 'n8n-nodes-base.hiddenNode'),
-			).toBeUndefined();
+			expect(filteredNodeTypes.find((node) => node.name === 'HiddenNode')).toBeUndefined();
 			expect(
 				filteredNodeTypes.find((node) => node.name === '@n8n/n8n-nodes-langchain.toolVectorStore'),
-			).toBeUndefined();
-			expect(
-				filteredNodeTypes.find((node) => node.name === 'community-nodes-test.someNode'),
 			).toBeUndefined();
 			expect(
 				filteredNodeTypes.find((node) => node.name === 'n8n-nodes-base.dataTable'),
@@ -301,7 +271,6 @@ describe('AiWorkflowBuilderService', () => {
 
 			new AiWorkflowBuilderService(
 				mockNodeTypeDescriptions,
-				undefined, // sessionStorage
 				mockClient,
 				mockLogger,
 				'test-instance-id',
@@ -313,9 +282,7 @@ describe('AiWorkflowBuilderService', () => {
 			expect(MockedSessionManagerService).toHaveBeenCalledTimes(1);
 			const filteredNodeTypes = MockedSessionManagerService.mock.calls[0][0];
 
-			const testToolNode = filteredNodeTypes.find(
-				(node) => node.name === 'n8n-nodes-base.testNodeTool',
-			);
+			const testToolNode = filteredNodeTypes.find((node) => node.name === 'TestNodeTool');
 			expect(testToolNode).toBeDefined();
 			expect(testToolNode?.description).toBe('Test tool node description');
 			expect(testToolNode?.displayName).toBe('Test Tool Node');
@@ -366,8 +333,6 @@ describe('AiWorkflowBuilderService', () => {
 				mockPayload,
 				'test-user-id',
 				abortController.signal,
-				undefined, // externalCallbacks
-				[], // historicalMessages (empty from loadSessionMessages mock)
 			);
 		});
 
@@ -393,8 +358,7 @@ describe('AiWorkflowBuilderService', () => {
 		it('should create WorkflowBuilderAgent without tracer when no client', async () => {
 			const serviceWithoutClient = new AiWorkflowBuilderService(
 				mockNodeTypeDescriptions,
-				undefined, // sessionStorage
-				undefined, // client
+				undefined,
 				mockLogger,
 			);
 
@@ -482,32 +446,6 @@ describe('AiWorkflowBuilderService', () => {
 			// Verify callback was called with correct parameters
 			expect(mockOnCreditsUpdated).toHaveBeenCalledWith('test-user-id', 10, 1);
 		});
-
-		it('should save session to persistent storage after chat completes', async () => {
-			const generator = service.chat(mockPayload, mockUser);
-			// Drain the generator to complete the stream
-			for await (const _ of generator) {
-				// consume all outputs
-			}
-
-			// Verify session was saved after stream completion
-			expect(mockSessionManager.saveSessionFromCheckpointer).toHaveBeenCalledTimes(1);
-			expect(mockSessionManager.saveSessionFromCheckpointer).toHaveBeenCalledWith(
-				'workflow-test-workflow-user-test-user-id',
-				undefined, // previousSummary from state
-			);
-		});
-
-		it('should load historical messages before starting chat', async () => {
-			const generator = service.chat(mockPayload, mockUser);
-			await generator.next();
-
-			// Verify historical messages were loaded
-			expect(mockSessionManager.loadSessionMessages).toHaveBeenCalledTimes(1);
-			expect(mockSessionManager.loadSessionMessages).toHaveBeenCalledWith(
-				'workflow-test-workflow-user-test-user-id',
-			);
-		});
 	});
 
 	describe('getSessions', () => {
@@ -528,11 +466,7 @@ describe('AiWorkflowBuilderService', () => {
 			const result = await service.getSessions(undefined, mockUser);
 
 			expect(result.sessions).toEqual([]);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				undefined,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(undefined, 'test-user-id');
 		});
 
 		it('should return session when workflowId exists', async () => {
@@ -559,11 +493,7 @@ describe('AiWorkflowBuilderService', () => {
 				lastUpdated: '2023-12-01T12:00:00Z',
 			});
 			expect(result.sessions[0].messages).toHaveLength(2);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, 'test-user-id');
 		});
 
 		it('should handle missing checkpoint gracefully', async () => {
@@ -575,11 +505,7 @@ describe('AiWorkflowBuilderService', () => {
 			const result = await service.getSessions(workflowId, mockUser);
 
 			expect(result.sessions).toEqual([]);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, 'test-user-id');
 		});
 
 		it('should handle checkpoint without messages', async () => {
@@ -599,11 +525,7 @@ describe('AiWorkflowBuilderService', () => {
 
 			expect(result.sessions).toHaveLength(1);
 			expect(result.sessions[0].messages).toEqual([]);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, 'test-user-id');
 		});
 
 		it('should handle checkpoint with null messages', async () => {
@@ -623,11 +545,7 @@ describe('AiWorkflowBuilderService', () => {
 
 			expect(result.sessions).toHaveLength(1);
 			expect(result.sessions[0].messages).toEqual([]);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, 'test-user-id');
 		});
 
 		it('should work without user', async () => {
@@ -639,33 +557,7 @@ describe('AiWorkflowBuilderService', () => {
 			const result = await service.getSessions(workflowId);
 
 			expect(result.sessions).toEqual([]);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, undefined, undefined);
-		});
-
-		it('should pass codeBuilder flag to sessionManager', async () => {
-			const workflowId = 'test-workflow';
-			(mockSessionManager.getSessions as jest.Mock).mockResolvedValue({ sessions: [] });
-
-			await service.getSessions(workflowId, mockUser, true);
-
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				'code-builder',
-			);
-		});
-
-		it('should not pass code-builder agentType when codeBuilder is false', async () => {
-			const workflowId = 'test-workflow';
-			(mockSessionManager.getSessions as jest.Mock).mockResolvedValue({ sessions: [] });
-
-			await service.getSessions(workflowId, mockUser, false);
-
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, undefined);
 		});
 	});
 
@@ -709,11 +601,7 @@ describe('AiWorkflowBuilderService', () => {
 			expect(sessions.sessions[0].sessionId).toBe(
 				'workflow-integration-test-workflow-user-test-user-id',
 			);
-			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(
-				workflowId,
-				'test-user-id',
-				undefined,
-			);
+			expect(mockSessionManager.getSessions).toHaveBeenCalledWith(workflowId, 'test-user-id');
 		});
 	});
 

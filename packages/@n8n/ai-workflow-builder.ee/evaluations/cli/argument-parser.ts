@@ -6,24 +6,14 @@ import type { BuilderFeatureFlags } from '@/workflow-builder-agent';
 
 import type { LangsmithExampleFilters } from '../harness/harness-types';
 import { DEFAULTS } from '../support/constants';
-import type { StageModels } from '../support/environment';
+import type { StageModels } from '../support/environment.js';
 
-export type EvaluationSuite =
-	| 'llm-judge'
-	| 'pairwise'
-	| 'programmatic'
-	| 'similarity'
-	| 'introspection'
-	| 'binary-checks';
+export type EvaluationSuite = 'llm-judge' | 'pairwise' | 'programmatic' | 'similarity';
 export type EvaluationBackend = 'local' | 'langsmith';
-export type AgentType = 'multi-agent' | 'code-builder';
-
-export type SubgraphName = 'responder' | 'discovery' | 'builder' | 'configurator';
 
 export interface EvaluationArgs {
 	suite: EvaluationSuite;
 	backend: EvaluationBackend;
-	agent: AgentType;
 
 	verbose: boolean;
 	repetitions: number;
@@ -46,28 +36,10 @@ export interface EvaluationArgs {
 
 	featureFlags?: BuilderFeatureFlags;
 
-	/** Target a specific subgraph for evaluation (requires --dataset or --dataset-file) */
-	subgraph?: SubgraphName;
-
-	/** Path to a local JSON dataset file (alternative to --dataset for subgraph evals) */
-	datasetFile?: string;
-
-	/** Run full workflow generation from prompt instead of using pre-computed state */
-	regenerate?: boolean;
-
-	/** Write regenerated state back to the dataset source */
-	writeBack?: boolean;
-
 	/** URL to POST evaluation results to when complete */
 	webhookUrl?: string;
 	/** Secret for HMAC-SHA256 signature of webhook payload */
 	webhookSecret?: string;
-
-	/** CSV file path for evaluation results */
-	outputCsv?: string;
-
-	/** Comma-separated list of binary check names to run */
-	checks?: string[];
 
 	// Model configuration
 	/** Default model for all stages */
@@ -80,9 +52,11 @@ export interface EvaluationArgs {
 	responderModel?: ModelId;
 	/** Model for discovery stage */
 	discoveryModel?: ModelId;
-	/** Model for builder stage (structure and configuration) */
+	/** Model for builder stage */
 	builderModel?: ModelId;
-	/** Model for parameter updater (within builder) */
+	/** Model for configurator stage */
+	configuratorModel?: ModelId;
+	/** Model for parameter updater (within configurator) */
 	parameterUpdaterModel?: ModelId;
 }
 
@@ -102,18 +76,8 @@ const modelIdSchema = z.enum(AVAILABLE_MODELS as [ModelId, ...ModelId[]]);
 
 const cliSchema = z
 	.object({
-		suite: z
-			.enum([
-				'llm-judge',
-				'pairwise',
-				'programmatic',
-				'similarity',
-				'introspection',
-				'binary-checks',
-			])
-			.default('llm-judge'),
+		suite: z.enum(['llm-judge', 'pairwise', 'programmatic', 'similarity']).default('llm-judge'),
 		backend: z.enum(['local', 'langsmith']).default('local'),
-		agent: z.enum(['code-builder', 'multi-agent']).default('code-builder'),
 
 		verbose: z.boolean().default(false),
 		repetitions: z.coerce.number().int().positive().default(DEFAULTS.REPETITIONS),
@@ -121,17 +85,11 @@ const cliSchema = z
 		timeoutMs: z.coerce.number().int().positive().default(DEFAULTS.TIMEOUT_MS),
 		experimentName: z.string().min(1).optional(),
 		outputDir: z.string().min(1).optional(),
-		outputCsv: z.string().min(1).optional(),
 		datasetName: z.string().min(1).optional(),
 		maxExamples: z.coerce.number().int().positive().optional(),
 		filter: z.array(z.string().min(1)).default([]),
 		notionId: z.string().min(1).optional(),
 		technique: z.string().min(1).optional(),
-
-		subgraph: z.enum(['responder', 'discovery', 'builder', 'configurator']).optional(),
-		datasetFile: z.string().min(1).optional(),
-		regenerate: z.boolean().default(false),
-		writeBack: z.boolean().default(false),
 
 		testCase: z.string().min(1).optional(),
 		promptsCsv: z.string().min(1).optional(),
@@ -142,7 +100,6 @@ const cliSchema = z
 
 		numJudges: z.coerce.number().int().positive().default(DEFAULTS.NUM_JUDGES),
 
-		checks: z.string().min(1).optional(),
 		langsmith: z.boolean().optional(),
 		templateExamples: z.boolean().default(false),
 		webhookUrl: z.string().url().optional(),
@@ -155,6 +112,7 @@ const cliSchema = z
 		responderModel: modelIdSchema.optional(),
 		discoveryModel: modelIdSchema.optional(),
 		builderModel: modelIdSchema.optional(),
+		configuratorModel: modelIdSchema.optional(),
 		parameterUpdaterModel: modelIdSchema.optional(),
 	})
 	.strict();
@@ -185,51 +143,14 @@ const FLAG_DEFS: Record<string, FlagDef> = {
 		desc: 'LangSmith dataset name',
 	},
 
-	'--subgraph': {
-		key: 'subgraph',
-		kind: 'string',
-		group: 'eval',
-		desc: 'Target subgraph (responder|discovery|builder|configurator). Requires --dataset or --dataset-file',
-	},
-	'--dataset-file': {
-		key: 'datasetFile',
-		kind: 'string',
-		group: 'input',
-		desc: 'Path to local JSON dataset file (for subgraph evals)',
-	},
-	'--regenerate': {
-		key: 'regenerate',
-		kind: 'boolean',
-		group: 'eval',
-		desc: 'Run full workflow generation from prompt instead of using pre-computed state',
-	},
-	'--write-back': {
-		key: 'writeBack',
-		kind: 'boolean',
-		group: 'eval',
-		desc: 'Write regenerated state back to dataset source (requires --regenerate)',
-	},
-
 	// Evaluation options
 	'--suite': {
 		key: 'suite',
 		kind: 'string',
 		group: 'eval',
-		desc: 'Evaluation suite (llm-judge|pairwise|programmatic|similarity|introspection|binary-checks)',
-	},
-	'--checks': {
-		key: 'checks',
-		kind: 'string',
-		group: 'eval',
-		desc: 'Comma-separated binary check names to run (binary-checks suite only)',
+		desc: 'Evaluation suite (llm-judge|pairwise|programmatic|similarity)',
 	},
 	'--backend': { key: 'backend', kind: 'string', group: 'eval', desc: 'Backend (local|langsmith)' },
-	'--agent': {
-		key: 'agent',
-		kind: 'string',
-		group: 'eval',
-		desc: 'Agent type (code-builder|multi-agent)',
-	},
 	'--max-examples': {
 		key: 'maxExamples',
 		kind: 'string',
@@ -303,12 +224,6 @@ const FLAG_DEFS: Record<string, FlagDef> = {
 		group: 'output',
 		desc: 'Directory for artifacts',
 	},
-	'--output-csv': {
-		key: 'outputCsv',
-		kind: 'string',
-		group: 'output',
-		desc: 'CSV file for evaluation results - if pre-existing file found it will be overwritten',
-	},
 	'--verbose': { key: 'verbose', kind: 'boolean', group: 'output', desc: 'Verbose logging' },
 	'--webhook-url': {
 		key: 'webhookUrl',
@@ -366,7 +281,13 @@ const FLAG_DEFS: Record<string, FlagDef> = {
 		key: 'builderModel',
 		kind: 'string',
 		group: 'model',
-		desc: 'Model for builder stage (structure and configuration)',
+		desc: 'Model for builder stage',
+	},
+	'--configurator-model': {
+		key: 'configuratorModel',
+		kind: 'string',
+		group: 'model',
+		desc: 'Model for configurator stage',
 	},
 	'--parameter-updater-model': {
 		key: 'parameterUpdaterModel',
@@ -448,9 +369,6 @@ function formatHelp(): string {
 	lines.push('  pnpm eval --prompt "Create a Slack notification workflow"');
 	lines.push('  pnpm eval --prompts-csv my-prompts.csv --max-examples 5');
 	lines.push('  pnpm eval:langsmith --dataset "workflow-builder-canvas-prompts" --name "test-run"');
-	lines.push(
-		'  pnpm eval:langsmith --subgraph responder --dataset "responder-eval-dataset" --verbose',
-	);
 
 	return lines.join('\n');
 }
@@ -518,19 +436,14 @@ function parseCli(argv: string[]): {
 
 function parseFeatureFlags(args: {
 	templateExamples: boolean;
-	suite: EvaluationSuite;
 }): BuilderFeatureFlags | undefined {
 	const templateExamplesFromEnv = process.env.EVAL_FEATURE_TEMPLATE_EXAMPLES === 'true';
 	const templateExamples = templateExamplesFromEnv || args.templateExamples;
 
-	// Auto-enable introspection for introspection suite
-	const enableIntrospection = args.suite === 'introspection';
-
-	if (!templateExamples && !enableIntrospection) return undefined;
+	if (!templateExamples) return undefined;
 
 	return {
 		templateExamples: templateExamples || undefined,
-		enableIntrospection: enableIntrospection || undefined,
 	};
 }
 
@@ -577,37 +490,6 @@ function parseFilters(args: {
 	return hasAny ? filters : undefined;
 }
 
-function validateSubgraphArgs(parsed: {
-	subgraph?: string;
-	datasetName?: string;
-	datasetFile?: string;
-	prompt?: string;
-	promptsCsv?: string;
-	testCase?: string;
-	writeBack: boolean;
-	regenerate: boolean;
-}): void {
-	if (parsed.subgraph && !parsed.datasetName && !parsed.datasetFile) {
-		throw new Error(
-			'`--subgraph` requires `--dataset` or `--dataset-file`. Subgraph evaluation needs pre-computed state from a dataset.',
-		);
-	}
-
-	if (parsed.subgraph && (parsed.prompt || parsed.promptsCsv || parsed.testCase)) {
-		throw new Error(
-			'`--subgraph` cannot be combined with `--prompt`, `--prompts-csv`, or `--test-case`. Use `--dataset` instead.',
-		);
-	}
-
-	if (parsed.writeBack && !parsed.regenerate) {
-		throw new Error('`--write-back` requires `--regenerate`');
-	}
-
-	if (parsed.regenerate && !parsed.subgraph) {
-		throw new Error('`--regenerate` requires `--subgraph`');
-	}
-}
-
 export function parseEvaluationArgs(argv: string[] = process.argv.slice(2)): EvaluationArgs {
 	// Check for help flag before parsing
 	if (argv.includes('--help') || argv.includes('-h')) {
@@ -629,7 +511,6 @@ export function parseEvaluationArgs(argv: string[] = process.argv.slice(2)): Eva
 
 	const featureFlags = parseFeatureFlags({
 		templateExamples: parsed.templateExamples,
-		suite: parsed.suite,
 	});
 
 	const filters = parseFilters({
@@ -638,29 +519,21 @@ export function parseEvaluationArgs(argv: string[] = process.argv.slice(2)): Eva
 		technique: parsed.technique,
 	});
 
-	validateSubgraphArgs(parsed);
-
 	if (parsed.suite !== 'pairwise' && (filters?.doSearch || filters?.dontSearch)) {
 		throw new Error(
 			'`--filter do:` and `--filter dont:` are only supported for `--suite pairwise`',
 		);
 	}
 
-	if (parsed.checks && parsed.suite !== 'binary-checks') {
-		throw new Error('`--checks` is only supported for `--suite binary-checks`');
-	}
-
 	return {
 		suite: parsed.suite,
 		backend: parsed.backend,
-		agent: parsed.agent,
 		verbose: parsed.verbose,
 		repetitions: parsed.repetitions,
 		concurrency: parsed.concurrency,
 		timeoutMs: parsed.timeoutMs,
 		experimentName: parsed.experimentName,
 		outputDir: parsed.outputDir,
-		outputCsv: parsed.outputCsv,
 		datasetName: parsed.datasetName,
 		maxExamples: parsed.maxExamples,
 		filters,
@@ -671,13 +544,8 @@ export function parseEvaluationArgs(argv: string[] = process.argv.slice(2)): Eva
 		donts: parsed.donts,
 		numJudges: parsed.numJudges,
 		featureFlags,
-		subgraph: parsed.subgraph,
-		datasetFile: parsed.datasetFile,
-		regenerate: parsed.regenerate,
-		writeBack: parsed.writeBack,
 		webhookUrl: parsed.webhookUrl,
 		webhookSecret: parsed.webhookSecret,
-		checks: parsed.checks?.split(',').map((s) => s.trim()),
 		// Model configuration
 		model: parsed.model,
 		judgeModel: parsed.judgeModel,
@@ -685,6 +553,7 @@ export function parseEvaluationArgs(argv: string[] = process.argv.slice(2)): Eva
 		responderModel: parsed.responderModel,
 		discoveryModel: parsed.discoveryModel,
 		builderModel: parsed.builderModel,
+		configuratorModel: parsed.configuratorModel,
 		parameterUpdaterModel: parsed.parameterUpdaterModel,
 	};
 }
@@ -699,6 +568,7 @@ export function argsToStageModels(args: EvaluationArgs): StageModels {
 		responder: args.responderModel,
 		discovery: args.discoveryModel,
 		builder: args.builderModel,
+		configurator: args.configuratorModel,
 		parameterUpdater: args.parameterUpdaterModel,
 		judge: args.judgeModel,
 	};

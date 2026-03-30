@@ -8,7 +8,7 @@ import type {
 export class MotorheadApi implements ICredentialType {
 	name = 'motorheadApi';
 
-	displayName = 'Motorhead API';
+	displayName = 'MotorheadApi';
 
 	documentationUrl = 'motorhead';
 

@@ -3,23 +3,27 @@ import type { Locator } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 export class SignInPage extends BasePage {
+	getForm(): Locator {
+		return this.page.getByTestId('auth-form');
+	}
+
 	getEmailField(): Locator {
-		return this.page.getByRole('textbox', { name: 'Email' });
+		return this.page.getByTestId('emailOrLdapLoginId').locator('input');
 	}
 
 	getPasswordField(): Locator {
-		return this.page.getByRole('textbox', { name: 'Password' });
+		return this.page.getByTestId('password').locator('input');
 	}
 
 	getSubmitButton(): Locator {
-		return this.page.getByRole('button', { name: 'Sign in' });
+		return this.page.getByTestId('form-submit-button');
 	}
 
 	getSsoButton(): Locator {
 		return this.page.getByRole('button', { name: /continue with sso/i });
 	}
 
-	async goto(): Promise<void> {
+	async goToSignIn(): Promise<void> {
 		await this.page.goto('/signin');
 	}
 
@@ -46,7 +50,7 @@ export class SignInPage extends BasePage {
 		password: string,
 		waitForWorkflow = false,
 	): Promise<void> {
-		await this.goto();
+		await this.goToSignIn();
 		await this.fillEmail(email);
 		await this.fillPassword(password);
 		await this.clickSubmit();

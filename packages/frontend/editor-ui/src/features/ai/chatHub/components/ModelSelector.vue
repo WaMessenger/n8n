@@ -14,7 +14,6 @@ import {
 	CHAT_MODEL_BY_ID_SELECTOR_MODAL_KEY,
 	MAX_AGENT_NAME_CHARS,
 	NEW_AGENT_MENU_ID,
-	providerDisplayNames,
 } from '@/features/ai/chatHub/constants';
 import { useI18n } from '@n8n/i18n';
 
@@ -98,7 +97,6 @@ const menu = computed(() =>
 		isLoading,
 		i18n,
 		settings: settingStore.moduleSettings?.['chat-hub']?.providers ?? {},
-		credentials,
 	}),
 );
 
@@ -124,10 +122,9 @@ function openCredentialsSelectorOrCreate(provider: ChatHubLLMProvider) {
 	uiStore.openModalWithData({
 		name: CHAT_CREDENTIAL_SELECTOR_MODAL_KEY,
 		data: {
-			credentialType,
-			displayName: providerDisplayNames[provider],
+			provider,
 			initialValue: credentials?.[provider] ?? null,
-			onSelect: (credentialId: string | null) => handleSelectCredentials(provider, credentialId),
+			onSelect: handleSelectCredentials,
 		},
 	});
 }
@@ -199,8 +196,8 @@ defineExpose({
 	>
 		<template #trigger>
 			<N8nButton
-				:variant="text ? 'ghost' : 'subtle'"
 				:class="$style.dropdownButton"
+				type="secondary"
 				:text="text"
 				data-test-id="chat-model-selector"
 			>
@@ -264,8 +261,7 @@ defineExpose({
 				v-if="item.data?.description"
 				:content="truncateBeforeLast(item.data.description, 200, 0)"
 				:class="ui.class"
-				:content-class="$style.tooltip"
-				placement="right"
+				:popper-class="$style.tooltip"
 			>
 				<N8nIcon icon="info" size="medium" color="text-light" :class="$style.infoIcon" />
 			</N8nTooltip>
@@ -284,8 +280,6 @@ defineExpose({
 	align-items: center;
 	gap: var(--spacing--xs);
 	width: fit-content;
-	height: unset !important;
-	padding-block: var(--spacing--2xs);
 
 	/* disable underline */
 	text-decoration: none !important;

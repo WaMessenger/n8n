@@ -43,7 +43,7 @@ export class ExternalSecretsController {
 	}
 
 	@Post('/providers/:provider/test')
-	@GlobalScope('externalSecretsProvider:update')
+	@GlobalScope('externalSecretsProvider:read')
 	async testProviderSettings(req: ExternalSecretsRequest.TestProviderSettings, res: Response) {
 		const providerName = req.params.provider;
 		const result = await this.secretsService.testProviderSettings(providerName, req.body);

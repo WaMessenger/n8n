@@ -1,0 +1,391 @@
+### ========================================
+### n8n Public API - Complete Test Suite
+### ========================================
+
+### Variables
+@host = http://localhost:5678
+@apiKey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1NWU2MzdhYS01ZWUyLTQwM2ItOWU0ZS0yMTY2MmQ3MDUxZDYiLCJpc3MiOiJuOG4iLCJhdWQiOiJwdWJsaWMtYXBpIiwianRpIjoiYjVlZGUxNTMtNGNkZS00YmNkLWJhNjMtODFhYTI2M2Q2MDdhIiwiaWF0IjoxNzc0NTEzNTExLCJleHAiOjE3NzcwODk2MDB9.V8JR6rm2KQhnJ0gqRLfJGSCD17D1HgzE5_t7G4gnkrs
+@projectId = bBTSxe4E3Z5JUhOy
+@userId = cc9aa7ae-d6f4-4e5a-b4cd-094a3433ac65
+### ========================================
+### USER MANAGEMENT
+### ========================================
+
+### 1. List all users
+GET {{host}}/api/v1/users
+X-N8N-API-KEY: {{apiKey}}
+
+### 2. Get specific user
+GET {{host}}/api/v1/users/{{userId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### 3. Create user (invite)
+# POST {{host}}/api/v1/users
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# [{
+#   "email": "newuser@example.com",
+#   "role": "global:member"
+# }]
+
+### 4. Create user with service assignment (custom endpoint) - TESTING TEAM PROJECT
+POST {{host}}/api/v1/users/create-with-service
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "email": "saeed2@gmail.com",
+  "planId": 2,
+  "firstName": "Team",
+  "lastName": "User"
+}
+
+### 4.1. Add member to the team project (test members/add endpoint)
+POST {{host}}/api/v1/members/add
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "projectId": "{{projectId}}",
+  "email": "ahmad1@gmail.com",
+  "role": 2
+}
+
+### ========================================
+### PLAN MANAGEMENT
+### ========================================
+
+### 5. Upgrade Plan - Create new plan for project
+POST {{host}}/api/v1/plans/upgrade
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "planId": "premium-plan",
+  "projectId": "{{projectId}}",
+}
+
+### 6. Renew Plan - Renew existing plan
+POST {{host}}/api/v1/plans/renew
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+	"planId": 2,
+  "projectId": "{{projectId}}"
+
+}
+
+### 7. Buy Credit - Add credit to active plan
+POST {{host}}/api/v1/plans/buy-credit
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "projectId": "{{projectId}}",
+  "credit": 500
+}
+
+### 8. Get Plan Usage Statistics
+GET {{host}}/api/v1/plans/usage/{{projectId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### 9. Get Plan Expiration Statistics
+GET {{host}}/api/v1/plans/expiration-stats
+X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### MEMBER MANAGEMENT
+### ========================================
+
+### 8. Add Member to Project
+# POST {{host}}/api/v1/members/add
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "projectId": "{{projectId}}",
+#   "userId": "{{userId}}",
+#   "role": "project:editor"
+# }
+
+### 9. List Project Members
+GET {{host}}/api/v1/members/{{projectId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### 10. Update Member Role
+PATCH {{host}}/api/v1/members/{{projectId}}/{{userId}}
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "role": 3
+}
+
+### 11. Remove Member from Project
+DELETE {{host}}/api/v1/members/{{projectId}}/{{userId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### PROJECT MANAGEMENT
+### ========================================
+
+### 12. List all projects
+GET {{host}}/api/v1/projects
+X-N8N-API-KEY: {{apiKey}}
+
+### 13. Get specific project
+GET {{host}}/api/v1/projects/{{projectId}}
+X-N8N-API-KEY: {{apiKey}}
+
+
+### ========================================
+### WORKFLOW MANAGEMENT
+### ========================================
+
+### 15. List workflows
+# GET {{host}}/api/v1/workflows
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### 16. Get workflow
+# GET {{host}}/api/v1/workflows/1
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### 17. Activate workflow
+# POST {{host}}/api/v1/workflows/1/activate
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### 18. Deactivate workflow
+# POST {{host}}/api/v1/workflows/1/deactivate
+# X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### CREDENTIAL MANAGEMENT
+### ========================================
+
+### 19. List credentials
+# GET {{host}}/api/v1/credentials
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### 20. Get credential
+# GET {{host}}/api/v1/credentials/1
+# X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### EXECUTION MANAGEMENT
+### ========================================
+
+### 21. List executions
+# GET {{host}}/api/v1/executions
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### 22. Get execution
+# GET {{host}}/api/v1/executions/1
+# X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### TESTING SCENARIOS
+### ========================================
+
+### Scenario 1: Complete User Onboarding Flow
+# Step 1: Create user with service
+# POST {{host}}/api/v1/users/create-with-service
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "email": "onboarding@example.com",
+#   "password": "Password@123456",
+#   "planId": 2,
+#   "firstName": "Onboarding",
+#   "lastName": "Test",
+#   "role": "project:owner"
+# }
+
+###
+# Step 2: Upgrade plan for the project
+POST {{host}}/api/v1/plans/upgrade
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "planId": "starter-plan",
+  "projectId": "{{projectId}}",
+  "credit": 500,
+  "startDate": "2024-11-01T00:00:00Z",
+  "endDate": "2024-11-30T23:59:59Z"
+}
+
+###
+# Step 3: List project members to verify
+GET {{host}}/api/v1/members/{{projectId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### Scenario 2: Plan Management Flow
+# Step 1: Create initial plan
+POST {{host}}/api/v1/plans/upgrade
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "planId": "3",
+  "projectId": "{{projectId}}",
+  "credit": 200,
+  "startDate": "2026-03-12",
+  "endDate": "2028-03-12"
+}
+
+###
+# Step 2: Buy additional credit
+POST {{host}}/api/v1/credits/buy-credit
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "projectId": "{{projectId}}",
+  "credit": 400
+}
+
+###
+# Step 3: Renew plan when expired
+POST {{host}}/api/v1/plans/renew
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+	"planId":"2",
+  "projectId": "{{projectId}}",
+  "credit": 500,
+  "startDate": "2026-03-12",
+  "endDate": "2027-03-12"
+}
+
+### Scenario 3: Team Member Management
+# Step 1: Add admin member
+POST {{host}}/api/v1/members/add
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "projectId": "{{projectId}}",
+  "email": "saeednabati@hotmail.com",
+  "role": "project:editor"
+}
+
+###
+# Step 2: Add editor member
+POST {{host}}/api/v1/members/add
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "projectId": "{{projectId}}",
+  "email": "saeed137796@gmail.com",
+  "role": "project:editor"
+}
+
+###
+# Step 3: Add viewer member
+POST {{host}}/api/v1/members/add
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "email": "nazanin@gmail.com",
+  "projectId": "{{projectId}}",
+  "role": "project:viewer"
+}
+
+###
+# Step 4: Update member role (promote editor to admin)
+PATCH {{host}}/api/v1/members/{{projectId}}/{{userId}}
+Content-Type: application/json
+X-N8N-API-KEY: {{apiKey}}
+
+{
+  "role": "project:admin"
+}
+
+###
+# Step 5: List all members
+GET {{host}}/api/v1/members/{{projectId}}
+X-N8N-API-KEY: {{apiKey}}
+
+###
+# Step 6: Remove a member
+DELETE {{host}}/api/v1/members/{{projectId}}/{{userId}}
+X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### LICENSE TESTING
+### ========================================
+
+### Check license status and features
+# GET {{host}}/api/v1/license
+# X-N8N-API-KEY: {{apiKey}}
+
+### Check specific licensed features
+# GET {{host}}/api/v1/license/features
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### Check frontend settings (includes license features)
+# GET {{host}}api/settings/frontend
+# X-N8N-API-KEY: {{apiKey}}
+
+# ### Test enterprise features via UI state
+# GET {{host}}api/ui
+# X-N8N-API-KEY: {{apiKey}}
+
+### ========================================
+### ERROR TESTING
+### ========================================
+
+### Test 1: Invalid API Key
+GET {{host}}/api/v1/users
+X-N8N-API-KEY: invalid-key
+
+### Test 2: Missing required field (email)
+# POST {{host}}/api/v1/users/create-with-service
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "password": "test123",
+#   "serviceId": "{{projectId}}"
+# }
+
+### Test 3: Invalid project ID
+# POST {{host}}/api/v1/plans/upgrade
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "planId": "test",
+#   "projectId": "non-existent-project",
+#   "credit": 100,
+#   "startDate": "2024-01-01T00:00:00Z",
+#   "endDate": "2024-12-31T23:59:59Z"
+# }
+
+### Test 4: Invalid role
+# POST {{host}}/api/v1/members/add
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "projectId": "{{projectId}}",
+#   "userId": "{{userId}}",
+#   "role": "invalid:role"
+# }
+
+### Test 5: Add member to personal project (should fail)
+# POST {{host}}/api/v1/members/add
+# Content-Type: application/json
+# X-N8N-API-KEY: {{apiKey}}
+
+# {
+#   "projectId": "personal-project-id",
+#   "userId": "{{userId}}",
+#   "role": "project:admin"
+# }

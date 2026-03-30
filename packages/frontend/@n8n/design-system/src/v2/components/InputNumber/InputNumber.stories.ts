@@ -6,7 +6,7 @@ import N8nIcon from '@n8n/design-system/components/N8nIcon/Icon.vue';
 import InputNumber from './InputNumber.vue';
 
 const meta = {
-	title: 'Experimental/InputNumber',
+	title: 'Components v2/InputNumber',
 	component: InputNumber,
 	parameters: {
 		docs: {

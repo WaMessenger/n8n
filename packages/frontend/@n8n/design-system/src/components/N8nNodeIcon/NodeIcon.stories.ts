@@ -3,16 +3,8 @@ import type { StoryFn } from '@storybook/vue3-vite';
 import N8nNodeIcon from './NodeIcon.vue';
 
 export default {
-	title: 'Core/NodeIcon',
+	title: 'Atoms/NodeIcon',
 	component: N8nNodeIcon,
-
-	parameters: {
-		docs: {
-			description: {
-				component: 'An icon component for workflow node brands and node-type visuals.',
-			},
-		},
-	},
 };
 
 const DefaultTemplate: StoryFn = (args, { argTypes }) => ({

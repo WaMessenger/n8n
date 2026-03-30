@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useCssModule, watch } from 'vue';
 
-import MessageRating from './messages/MessageRating.vue';
 import MessageWrapper from './messages/MessageWrapper.vue';
 import ThinkingMessage from './messages/ThinkingMessage.vue';
 import { useI18n } from '../../composables/useI18n';
 import type { ChatUI, RatingFeedback, WorkflowSuggestion } from '../../types/assistant';
-import {
-	isTaskAbortedMessage,
-	isToolMessage,
-	isThinkingGroupMessage,
-	isWorkflowUpdatedMessage,
-} from '../../types/assistant';
+import { isTaskAbortedMessage, isToolMessage, isThinkingGroupMessage } from '../../types/assistant';
 import AssistantIcon from '../AskAssistantIcon/AssistantIcon.vue';
 import AssistantText from '../AskAssistantText/AssistantText.vue';
 import InlineAskAssistantButton from '../InlineAskAssistantButton/InlineAskAssistantButton.vue';
 import N8nButton from '../N8nButton';
-import N8nIconButton from '../N8nIconButton';
+import N8nIcon from '../N8nIcon';
 import N8nPromptInput from '../N8nPromptInput';
 import N8nPromptInputSuggestions from '../N8nPromptInputSuggestions';
 import N8nScrollArea from '../N8nScrollArea/N8nScrollArea.vue';
@@ -45,8 +39,7 @@ interface Props {
 	maxCharacterLength?: number;
 	suggestions?: WorkflowSuggestion[];
 	workflowId?: string;
-	/** Custom message to show when all tools complete (instead of default "Workflow generated") */
-	thinkingCompletionMessage?: string;
+	pruneTimeHours?: number;
 }
 
 const emit = defineEmits<{
@@ -57,6 +50,10 @@ const emit = defineEmits<{
 	codeUndo: [number];
 	feedback: [RatingFeedback];
 	'upgrade-click': [];
+	restore: [versionId: string];
+	restoreConfirm: [versionId: string, messageId: string];
+	restoreCancel: [];
+	showVersion: [versionId: string];
 }>();
 
 const onClose = () => emit('close');
@@ -89,54 +86,11 @@ function filterOutHiddenMessages(messages: ChatUI.AssistantMessage[]): ChatUI.As
 	);
 }
 
-/**
- * Build a Set of tool message IDs whose "region" in the original (unfiltered) messages
- * contained a workflow-updated message. A region is a contiguous run of tool +
- * workflow-updated messages (any other type breaks the region).
- * This is needed because workflow-updated messages are filtered before grouping,
- * so the grouping function can't see them directly.
- */
-function getToolIdsWithWorkflowUpdate(
-	messages: ChatUI.AssistantMessage[],
-): Set<string | undefined> {
-	const result = new Set<string | undefined>();
-	let currentGroupToolIds: Array<string | undefined> = [];
-	let hasWorkflowUpdate = false;
-
-	for (const msg of messages) {
-		if (msg.type === 'tool') {
-			currentGroupToolIds.push(msg.id);
-		} else if (msg.type === 'workflow-updated') {
-			// Only count as a workflow update if tools already exist in this region.
-			// This prevents naming-only updates (which arrive before tools) from
-			// causing discovery tool groups to show "Workflow generated".
-			if (currentGroupToolIds.length > 0) {
-				hasWorkflowUpdate = true;
-			}
-		} else {
-			// Group boundary — flush
-			if (hasWorkflowUpdate) {
-				for (const id of currentGroupToolIds) result.add(id);
-			}
-			currentGroupToolIds = [];
-			hasWorkflowUpdate = false;
-		}
-	}
-	// Flush final group
-	if (hasWorkflowUpdate) {
-		for (const id of currentGroupToolIds) result.add(id);
-	}
-
-	return result;
-}
-
 function groupToolMessagesIntoThinking(
 	messages: ChatUI.AssistantMessage[],
 	options: {
 		streaming?: boolean;
 		loadingMessage?: string;
-		thinkingCompletionMessage?: string;
-		toolIdsWithWorkflowUpdate?: Set<string | undefined>;
 		t: (key: string) => string;
 	},
 ): ChatUI.AssistantMessage[] {
@@ -176,23 +130,10 @@ function groupToolMessagesIntoThinking(
 		}
 		const uniqueTools = Array.from(uniqueToolsMap.values());
 
-		// Check if there are any more tool messages after this group
-		let hasMoreToolsAfter = false;
-		for (let k = j; k < messages.length; k++) {
-			if (isToolMessage(messages[k])) {
-				hasMoreToolsAfter = true;
-				break;
-			}
-		}
-		const isLastToolGroup = !hasMoreToolsAfter;
+		// Check if this is the last group of tools in the messages
+		const isLastToolGroup = j >= messages.length;
 		const allToolsCompleted = uniqueTools.every((m) => m.status === 'completed');
 		const hasRunningTool = uniqueTools.some((m) => m.status === 'running');
-
-		// A group is "active" (still receiving stream data) only if it's the last tool group
-		// AND there are no messages after it. If there are messages after it (text response,
-		// user message for next turn), this group is completed — even if streaming is active
-		// for a newer turn.
-		const isActiveGroup = isLastToolGroup && j >= messages.length;
 
 		// Build the items array - use toolName as id since we dedupe by toolName
 		const items: ChatUI.ThinkingItem[] = uniqueTools.map((m) => ({
@@ -207,9 +148,9 @@ function groupToolMessagesIntoThinking(
 			status: m.status,
 		}));
 
-		// Only add "Thinking" spinner if this group is actively streaming (no response yet).
-		// Don't add it to old completed groups when a new turn starts streaming.
-		if (isActiveGroup && allToolsCompleted && options.streaming && options.loadingMessage) {
+		// If this is the last group, all tools completed, and we're still streaming,
+		// add a "Thinking" item to show the AI is processing
+		if (isLastToolGroup && allToolsCompleted && options.streaming && options.loadingMessage) {
 			items.push({
 				id: 'thinking-item',
 				displayTitle: options.loadingMessage,
@@ -217,18 +158,9 @@ function groupToolMessagesIntoThinking(
 			});
 		}
 
-		// Determine the latest status text per-group:
-		// - Running tools: show tool name (dynamic)
-		// - Active group + streaming: show loading message (dynamic)
-		// - Completed group: "Workflow generated" if workflow-updated, else "Thinking"
+		// Determine the latest status text - prioritize running tools, then thinking state, then completed
 		const runningTool = uniqueTools.find((m) => m.status === 'running');
 		let latestStatus: string;
-
-		// Check if this specific group generated a workflow by looking up tool IDs
-		// in the pre-computed set (built from unfiltered messages before workflow-updated was removed)
-		const groupGeneratedWorkflow =
-			options.toolIdsWithWorkflowUpdate?.size &&
-			toolGroup.some((tool) => options.toolIdsWithWorkflowUpdate?.has(tool.id));
 
 		if (hasRunningTool) {
 			latestStatus =
@@ -239,21 +171,26 @@ function groupToolMessagesIntoThinking(
 					.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 					.join(' ') ||
 				options.t('assistantChat.thinking.processing');
-		} else if (!allToolsCompleted) {
-			latestStatus = options.t('assistantChat.thinking.thinking');
-		} else if (isActiveGroup && options.streaming) {
+		} else if (
+			isLastToolGroup &&
+			allToolsCompleted &&
+			options.streaming &&
+			options.loadingMessage
+		) {
+			// Still streaming after tools completed - show thinking message
+			latestStatus = options.loadingMessage;
+		} else if (allToolsCompleted && !options.streaming) {
+			latestStatus = options.t('assistantChat.thinking.workflowGenerated');
+		} else if (allToolsCompleted) {
 			latestStatus = options.loadingMessage ?? options.t('assistantChat.thinking.processing');
-		} else if (groupGeneratedWorkflow) {
-			latestStatus =
-				options.thinkingCompletionMessage ?? options.t('assistantChat.thinking.workflowGenerated');
 		} else {
 			latestStatus = options.t('assistantChat.thinking.thinking');
 		}
 
 		// Create a ThinkingGroup message with deduplicated items
-		// Use a stable per-group ID so Vue correctly diffs multiple thinking blocks
+		// Use a stable ID so Vue preserves component state when items update
 		const thinkingGroup: ChatUI.ThinkingGroupMessage = {
-			id: `thinking-group-${i}`,
+			id: 'thinking-group',
 			role: 'assistant',
 			type: 'thinking-group',
 			items,
@@ -267,18 +204,12 @@ function groupToolMessagesIntoThinking(
 	return result;
 }
 
-// Pre-compute which tool IDs belong to groups that had workflow-updated messages.
-// This uses the original unfiltered messages because workflow-updated is filtered before grouping.
-const toolIdsWithWorkflowUpdate = computed(() => getToolIdsWithWorkflowUpdate(props.messages));
-
 // Ensure all messages have required id and read properties, and group tool messages into thinking blocks
 const normalizedMessages = computed(() => {
 	const normalized = normalizeMessages(props.messages);
 	return groupToolMessagesIntoThinking(filterOutHiddenMessages(normalized), {
 		streaming: props.streaming,
 		loadingMessage: props.loadingMessage,
-		thinkingCompletionMessage: props.thinkingCompletionMessage,
-		toolIdsWithWorkflowUpdate: toolIdsWithWorkflowUpdate.value,
 		t,
 	});
 });
@@ -296,7 +227,6 @@ const lastMessageQuickReplies = computed(() => {
 const textInputValue = ref<string>('');
 const promptInputRef = ref<InstanceType<typeof N8nPromptInput>>();
 const scrollAreaRef = ref<InstanceType<typeof N8nScrollArea>>();
-const suggestionsInputFocusFn = ref<(() => void) | null>(null);
 
 const inputWrapperRef = ref<HTMLDivElement | null>(null);
 
@@ -316,45 +246,19 @@ const showSuggestions = computed(() => {
 	return showPlaceholder.value && props.suggestions && props.suggestions.length > 0;
 });
 
-// Show placeholder when streaming with loading message but no active tool group for the current turn.
-// Check the last message — if it's not a thinking-group, the current turn has no tools yet.
+// Check if we have any thinking group (tool messages grouped into thinking blocks)
+const hasAnyThinkingGroup = computed(() => {
+	return normalizedMessages.value.some((msg) => msg.type === 'thinking-group');
+});
+
+// Show placeholder when streaming with loading message but no tool messages have arrived yet
 const showThinkingPlaceholder = computed(() => {
-	if (!props.streaming || !props.loadingMessage) return false;
-	const lastMsg = normalizedMessages.value[normalizedMessages.value.length - 1];
-	return !lastMsg || lastMsg.type !== 'thinking-group';
+	return props.streaming && props.loadingMessage && !hasAnyThinkingGroup.value;
 });
 
 const showBottomInput = computed(() => {
 	// Hide bottom input when showing suggestions (blank state with suggestions)
 	return !showSuggestions.value;
-});
-
-const showFooterRating = computed(() => {
-	if (props.streaming || !props.messages?.length) {
-		return false;
-	}
-
-	// Find the last workflow-updated message index.
-	// (workflow-updated is filtered out of normalizedMessages since it's not rendered visually)
-	const lastWorkflowUpdateIdx = props.messages.findLastIndex(isWorkflowUpdatedMessage);
-	if (lastWorkflowUpdateIdx === -1 || !normalizedMessages.value.length) {
-		return false;
-	}
-
-	// Don't show rating if the user has responded since the last workflow update
-	const hasUserAfterWorkflowUpdate = props.messages.some(
-		(msg, i) => i > lastWorkflowUpdateIdx && msg.role === 'user',
-	);
-	if (hasUserAfterWorkflowUpdate) {
-		return false;
-	}
-
-	// Show rating when the last visible message is from the assistant.
-	// This handles both the multi-agent builder (last visible message is a text response after
-	// workflow-updated) and the code builder (workflow-updated is the last real message and gets
-	// filtered from normalizedMessages, leaving a thinking-group with role 'assistant' as last).
-	const lastMsg = normalizedMessages.value[normalizedMessages.value.length - 1];
-	return lastMsg.role !== 'user';
 });
 
 function isEndOfSessionEvent(event?: ChatUI.AssistantMessage) {
@@ -368,11 +272,8 @@ async function onSuggestionClick(suggestion: WorkflowSuggestion) {
 	await nextTick();
 	// Wait one more frame to ensure DOM is fully updated
 	await new Promise(requestAnimationFrame);
-	if (suggestionsInputFocusFn.value) {
-		suggestionsInputFocusFn.value();
-	} else {
-		promptInputRef.value?.focusInput();
-	}
+	// Focus the input so user can edit it
+	promptInputRef.value?.focusInput();
 }
 
 function onQuickReply(opt: ChatUI.QuickReply) {
@@ -476,18 +377,13 @@ defineExpose({
 						<AssistantIcon size="large" />
 						<AssistantText size="large" :text="t('assistantChat.aiAssistantLabel')" />
 					</div>
+					<span :class="$style.betaTag">{{ t('assistantChat.aiAssistantBetaLabel') }}</span>
 				</div>
 				<slot name="header" />
 			</div>
-			<slot name="headerActions" />
-			<N8nIconButton
-				icon="x"
-				variant="ghost"
-				size="large"
-				:aria-label="t('askAssistantChat.close')"
-				data-test-id="close-chat-button"
-				@click="onClose"
-			/>
+			<div :class="$style.back" data-test-id="close-chat-button" @click="onClose">
+				<N8nIcon icon="arrow-right" color="text-base" />
+			</div>
 		</div>
 		<div :class="$style.body">
 			<div v-if="normalizedMessages?.length || loadingMessage" :class="$style.messages">
@@ -510,7 +406,7 @@ defineExpose({
 								<ThinkingMessage
 									v-if="isThinkingGroupMessage(message)"
 									:items="message.items"
-									:default-expanded="streaming"
+									:default-expanded="true"
 									:latest-status-text="message.latestStatusText"
 									:is-streaming="streaming"
 									:class="getMessageStyles(message, i)"
@@ -527,15 +423,20 @@ defineExpose({
 									:class="getMessageStyles(message, i)"
 									:color="getMessageColor(message)"
 									:workflow-id="workflowId"
+									:prune-time-hours="pruneTimeHours"
 									@code-replace="() => emit('codeReplace', i)"
 									@code-undo="() => emit('codeUndo', i)"
 									@feedback="onRateMessage"
+									@restore="(versionId: string) => emit('restore', versionId)"
+									@restore-confirm="
+										(versionId: string, messageId: string) =>
+											emit('restoreConfirm', versionId, messageId)
+									"
+									@restore-cancel="emit('restoreCancel')"
+									@show-version="(versionId: string) => emit('showVersion', versionId)"
 								>
 									<template v-if="$slots['custom-message']" #custom-message="customMessageProps">
 										<slot name="custom-message" v-bind="customMessageProps" />
-									</template>
-									<template v-if="$slots['focused-nodes-chips']" #focused-nodes-chips="chipProps">
-										<slot name="focused-nodes-chips" v-bind="chipProps" />
 									</template>
 								</MessageWrapper>
 
@@ -553,8 +454,8 @@ defineExpose({
 									>
 										<N8nButton
 											v-if="opt.text"
-											variant="subtle"
-											size="xsmall"
+											type="secondary"
+											size="mini"
 											@click="() => onQuickReply(opt)"
 										>
 											{{ opt.text }}
@@ -591,26 +492,7 @@ defineExpose({
 						@suggestion-click="onSuggestionClick"
 					>
 						<template #prompt-input>
-							<slot
-								v-if="$slots['suggestions-input']"
-								name="suggestions-input"
-								:model-value="textInputValue"
-								:on-update-model-value="(val: string) => (textInputValue = val)"
-								:placeholder="t('assistantChat.blankStateInputPlaceholder')"
-								:disabled="disabled"
-								:disabled-tooltip="disabledTooltip"
-								:streaming="streaming"
-								:credits-quota="creditsQuota"
-								:credits-remaining="creditsRemaining"
-								:show-ask-owner-tooltip="showAskOwnerTooltip"
-								:max-length="maxCharacterLength"
-								:on-submit="onSendMessage"
-								:on-stop="() => emit('stop')"
-								:on-upgrade-click="() => emit('upgrade-click')"
-								:register-focus="(fn: () => void) => (suggestionsInputFocusFn = fn)"
-							/>
 							<N8nPromptInput
-								v-else
 								ref="promptInputRef"
 								v-model="textInputValue"
 								:placeholder="t('assistantChat.blankStateInputPlaceholder')"
@@ -627,11 +509,7 @@ defineExpose({
 								@upgrade-click="emit('upgrade-click')"
 								@submit="onSendMessage"
 								@stop="emit('stop')"
-							>
-								<template v-if="$slots['extra-actions']" #extra-actions>
-									<slot name="extra-actions" />
-								</template>
-							</N8nPromptInput>
+							/>
 						</template>
 					</N8nPromptInputSuggestions>
 				</div>
@@ -655,14 +533,8 @@ defineExpose({
 					</div>
 				</template>
 			</div>
-			<div v-if="showFooterRating" :class="$style.feedbackWrapper" data-test-id="footer-rating">
-				<MessageRating minimal @feedback="onRateMessage" />
-			</div>
 		</div>
-		<div
-			v-if="$slots.inputHeader && (showBottomInput || showSuggestions)"
-			:class="$style.inputHeaderWrapper"
-		>
+		<div v-if="$slots.inputHeader && showBottomInput" :class="$style.inputHeaderWrapper">
 			<slot name="inputHeader" />
 		</div>
 		<div
@@ -696,11 +568,7 @@ defineExpose({
 				@upgrade-click="emit('upgrade-click')"
 				@submit="onSendMessage"
 				@stop="emit('stop')"
-			>
-				<template v-if="$slots['extra-actions']" #extra-actions>
-					<slot name="extra-actions" />
-				</template>
-			</N8nPromptInput>
+			/>
 		</div>
 	</div>
 </template>
@@ -711,16 +579,16 @@ defineExpose({
 	position: relative;
 	display: grid;
 	grid-template-rows: auto 1fr auto;
+	background-color: var(--color--background--light-2);
 }
 
 .header {
 	height: 65px; // same as header height in editor
-	padding: 0 var(--spacing--sm) 0 var(--spacing--lg);
+	padding: 0 var(--spacing--lg);
 	background-color: var(--color--background--light-3);
 	border: var(--border);
 	border-top: 0;
 	display: flex;
-	align-items: center;
 
 	div {
 		display: flex;
@@ -730,6 +598,12 @@ defineExpose({
 	> div:first-of-type {
 		width: 100%;
 	}
+}
+
+.betaTag {
+	color: var(--color--text);
+	font-size: var(--font-size--2xs);
+	font-weight: var(--font-weight--bold);
 }
 
 .body {
@@ -773,7 +647,7 @@ defineExpose({
 
 .messagesContent {
 	padding: var(--spacing--xs);
-	padding-bottom: var(--spacing--3xl);
+	padding-bottom: var(--spacing--xl); // Extra padding for fade area
 
 	// Override p line-height from reset.scss (1.8) to use chat standard (1.5)
 	:global(p) {
@@ -819,6 +693,10 @@ defineExpose({
 	}
 }
 
+.back:hover {
+	cursor: pointer;
+}
+
 .quickReplies {
 	margin-top: var(--spacing--sm);
 
@@ -832,29 +710,13 @@ defineExpose({
 	color: var(--color--text);
 }
 
-.feedbackWrapper {
-	position: absolute;
-	bottom: 0;
-	left: 0;
-	display: flex;
-	justify-content: start;
-	padding: var(--spacing--2xs);
-	z-index: 1;
-
-	&:has([data-feedback-expanded]) {
-		right: 0;
-		padding-top: 0;
-		background-color: var(--color--background--light-2);
-	}
-}
-
 .inputHeaderWrapper {
 	display: flex;
 	justify-content: center;
 	width: 100%;
 	border-left: var(--border);
 	border-right: var(--border);
-	background-color: var(--color--background--light-2);
+	background-color: transparent;
 
 	> :first-child {
 		width: 90%;
@@ -863,15 +725,32 @@ defineExpose({
 
 .inputWrapper {
 	padding: var(--spacing--4xs) var(--spacing--2xs) var(--spacing--xs);
-	background-color: var(--color--background--light-2);
+	background-color: transparent;
 	width: 100%;
 	position: relative;
 	border-left: var(--border);
 	border-right: var(--border);
+
+	// Add a gradient fade from the chat to the input
+	&::before {
+		content: '';
+		position: absolute;
+		top: calc(-1 * var(--spacing--md));
+		left: 0;
+		right: var(--spacing--xs);
+		height: var(--spacing--md);
+		background: linear-gradient(to bottom, transparent 0%, var(--color--background--light-2) 100%);
+		pointer-events: none;
+		z-index: 1;
+	}
 }
 
 .inputWrapperWithHeader {
 	padding-top: 0;
+
+	&::before {
+		display: none;
+	}
 }
 
 .disabledInput {

@@ -1,5 +1,3 @@
-import { type ChatMessageText } from './messages';
-
 export interface LoadPreviousSessionResponseItem {
 	id: string[];
 	kwargs: {
@@ -17,8 +15,7 @@ export interface LoadPreviousSessionResponse {
 export interface SendMessageResponse {
 	output?: string;
 	text?: string;
-	message?: string | ChatMessageText;
+	message?: string;
 	executionId?: string;
 	executionStarted?: boolean;
-	hasReceivedChunks?: boolean;
 }

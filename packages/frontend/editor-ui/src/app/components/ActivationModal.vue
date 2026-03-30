@@ -132,12 +132,10 @@ const handleCheckboxChange = (checkboxValue: string | number | boolean) => {
 }
 
 .footer {
-	display: flex;
-	justify-content: flex-end;
-	align-items: center;
+	text-align: right;
 
-	> button {
-		margin-left: auto;
+	> * {
+		margin-left: var(--spacing--sm);
 	}
 }
 </style>

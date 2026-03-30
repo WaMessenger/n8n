@@ -14,7 +14,6 @@ BROKER_TASK_OFFER_ACCEPT = "broker:taskofferaccept"
 BROKER_TASK_SETTINGS = "broker:tasksettings"
 BROKER_TASK_CANCEL = "broker:taskcancel"
 BROKER_RPC_RESPONSE = "broker:rpcresponse"
-BROKER_DRAIN = "broker:drain"
 RUNNER_INFO = "runner:info"
 RUNNER_TASK_OFFER = "runner:taskoffer"
 RUNNER_TASK_ACCEPTED = "runner:taskaccepted"
@@ -78,8 +77,6 @@ ENV_SENTRY_DSN = "N8N_SENTRY_DSN"
 ENV_N8N_VERSION = "N8N_VERSION"
 ENV_ENVIRONMENT = "ENVIRONMENT"
 ENV_DEPLOYMENT_NAME = "DEPLOYMENT_NAME"
-ENV_SENTRY_PROFILES_SAMPLE_RATE = "N8N_SENTRY_PROFILES_SAMPLE_RATE"
-ENV_SENTRY_TRACES_SAMPLE_RATE = "N8N_SENTRY_TRACES_SAMPLE_RATE"
 
 # Sentry
 SENTRY_TAG_SERVER_TYPE_KEY = "server_type"
@@ -149,7 +146,6 @@ BLOCKED_ATTRIBUTES = {
     "obj",
     "__thisclass__",
     "__self_class__",
-    "__objclass__",
     # introspection attributes
     "__base__",
     "__class__",

@@ -12,12 +12,11 @@ import type {
 	SubgraphPhase,
 	DiscoveryMetadata,
 	BuilderMetadata,
-	AssistantMetadata,
+	ConfiguratorMetadata,
 	StateManagementMetadata,
-	ResponderMetadata,
 } from '../types/coordination';
 
-export type RoutingDecision = 'discovery' | 'builder' | 'assistant' | 'responder';
+export type RoutingDecision = 'discovery' | 'builder' | 'configurator' | 'responder';
 
 /**
  * Get the last completed phase from the coordination log
@@ -41,7 +40,7 @@ export function getPhaseEntry(
 	log: CoordinationLogEntry[],
 	phase: SubgraphPhase,
 ): CoordinationLogEntry | null {
-	return log.findLast((entry) => entry.phase === phase && entry.status === 'completed') ?? null;
+	return log.find((entry) => entry.phase === phase && entry.status === 'completed') ?? null;
 }
 
 /**
@@ -49,6 +48,14 @@ export function getPhaseEntry(
  */
 export function hasPhaseCompleted(log: CoordinationLogEntry[], phase: SubgraphPhase): boolean {
 	return log.some((entry) => entry.phase === phase && entry.status === 'completed');
+}
+
+/**
+ * Get configurator output (setup instructions) from the log
+ */
+export function getConfiguratorOutput(log: CoordinationLogEntry[]): string | null {
+	const entry = getPhaseEntry(log, 'configurator');
+	return entry?.output ?? null;
 }
 
 /**
@@ -72,8 +79,8 @@ export function getPhaseMetadata(
 ): BuilderMetadata | null;
 export function getPhaseMetadata(
 	log: CoordinationLogEntry[],
-	phase: 'assistant',
-): AssistantMetadata | null;
+	phase: 'configurator',
+): ConfiguratorMetadata | null;
 export function getPhaseMetadata(
 	log: CoordinationLogEntry[],
 	phase: 'state_management',
@@ -81,13 +88,7 @@ export function getPhaseMetadata(
 export function getPhaseMetadata(
 	log: CoordinationLogEntry[],
 	phase: SubgraphPhase,
-):
-	| DiscoveryMetadata
-	| BuilderMetadata
-	| AssistantMetadata
-	| StateManagementMetadata
-	| ResponderMetadata
-	| null {
+): DiscoveryMetadata | BuilderMetadata | ConfiguratorMetadata | StateManagementMetadata | null {
 	const entry = getPhaseEntry(log, phase);
 	if (!entry) return null;
 
@@ -95,14 +96,6 @@ export function getPhaseMetadata(
 	if (entry.metadata.phase === 'error') return null;
 
 	return entry.metadata;
-}
-
-/**
- * Check if the coordination log contains a completed builder phase.
- * Used to gate credit consumption — only builder phases consume credits.
- */
-export function hasBuilderPhaseInLog(log: CoordinationLogEntry[]): boolean {
-	return log.some((entry) => entry.phase === 'builder' && entry.status === 'completed');
 }
 
 /**
@@ -167,39 +160,23 @@ export function getNextPhaseFromLog(log: CoordinationLogEntry[]): RoutingDecisio
 	}
 
 	const lastPhase = getLastCompletedPhase(log);
-	// After discovery → builder (handles adding, connecting, and configuring nodes)
+	// After discovery → always builder (builder decides what new nodes to add)
 	if (lastPhase === 'discovery') {
 		return 'builder';
 	}
 
-	// After builder → responder (terminal)
+	// After builder → configurator
 	if (lastPhase === 'builder') {
-		return 'responder';
+		return 'configurator';
 	}
 
-	if (lastPhase === 'assistant') {
+	// After configurator → responder (terminal)
+	if (lastPhase === 'configurator') {
 		return 'responder';
 	}
 
 	// No phases completed yet → let supervisor decide
 	return 'responder';
-}
-
-/**
- * Get entries from the current turn only.
- * A turn ends when the responder completes, so current-turn entries
- * are those after the last completed responder entry.
- * This prevents stale entries from previous turns leaking into context.
- */
-export function getCurrentTurnEntries(log: CoordinationLogEntry[]): CoordinationLogEntry[] {
-	const lastResponderIndex = log.findLastIndex(
-		(entry) => entry.phase === 'responder' && entry.status === 'completed',
-	);
-
-	// No previous responder completion — entire log is the current turn
-	if (lastResponderIndex === -1) return log;
-
-	return log.slice(lastResponderIndex + 1);
 }
 
 /**

@@ -97,8 +97,8 @@ function handleSwitchView(value: 'overview' | 'details') {
 					:content="locale.baseText('logs.overview.header.actions.clearExecution.tooltip')"
 				>
 					<N8nButton
-						variant="subtle"
-						size="xsmall"
+						size="mini"
+						type="secondary"
 						icon="trash-2"
 						icon-size="medium"
 						data-test-id="clear-execution-data-button"

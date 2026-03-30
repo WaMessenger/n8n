@@ -3,7 +3,6 @@ import { setActivePinia } from 'pinia';
 import { createTestingPinia } from '@pinia/testing';
 import { useWorkflowUpdate } from './useWorkflowUpdate';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import type { useWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
 import { useCredentialsStore } from '@/features/credentials/credentials.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useBuilderStore } from '@/features/ai/assistant/builder.store';
@@ -26,26 +25,9 @@ vi.mock('@/features/workflows/canvas/canvas.utils', () => ({
 	mapLegacyConnectionsToCanvasConnections: mockMapLegacyConnectionsToCanvasConnections,
 }));
 
-// Mock workflowDocumentStore - using hoisted for proper initialization
-const mockDocumentStore = vi.hoisted(() => ({
-	allNodes: [] as INodeUi[],
-	setNodes: vi.fn(),
-	setConnections: vi.fn(),
-	resetParametersLastUpdatedAt: vi.fn(),
-	setPinData: vi.fn(),
-	getPinDataSnapshot: vi.fn().mockReturnValue({}),
-	getNodeByName: vi.fn().mockReturnValue(null),
-	setNodeIssue: vi.fn(),
-	updateNodeProperties: vi.fn(),
-})) as unknown as ReturnType<typeof useWorkflowDocumentStore>;
-
-vi.mock('@/app/stores/workflowDocument.store', () => ({
-	useWorkflowDocumentStore: vi.fn().mockReturnValue(mockDocumentStore),
-	createWorkflowDocumentId: vi.fn().mockReturnValue('test-id'),
-}));
-
 // Mock useWorkflowState - using hoisted for proper initialization
 const mockWorkflowState = vi.hoisted(() => ({
+	resetParametersLastUpdatedAt: vi.fn(),
 	setWorkflowName: vi.fn(),
 }));
 vi.mock('@/app/composables/useWorkflowState', () => ({
@@ -90,28 +72,20 @@ describe('useWorkflowUpdate', () => {
 		mockMapLegacyConnectionsToCanvasConnections.mockReturnValue([]);
 
 		// Setup default mocks
-		(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [];
-		vi.mocked(mockDocumentStore.setNodes).mockClear();
-		vi.mocked(mockDocumentStore.setConnections).mockClear();
-		vi.mocked(mockDocumentStore.resetParametersLastUpdatedAt).mockClear();
-		vi.mocked(mockDocumentStore.setPinData).mockClear();
-		vi.mocked(mockDocumentStore.getPinDataSnapshot).mockReturnValue({});
-		vi.mocked(mockDocumentStore.getNodeByName).mockReturnValue(null);
-		vi.mocked(mockDocumentStore.setNodeIssue).mockClear();
-		vi.mocked(mockDocumentStore.updateNodeProperties).mockClear();
-		workflowsStore.workflowId = 'test-workflow';
+		workflowsStore.allNodes = [];
 		workflowsStore.workflow = {
 			id: 'test-workflow',
 			name: DEFAULT_NEW_WORKFLOW_NAME,
 			nodes: [],
 			connections: {},
 		} as unknown as ReturnType<typeof useWorkflowsStore>['workflow'];
-		workflowsStore.workflowId = 'test-workflow';
 		workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue({
 			nodes: {},
 			connectionsBySourceNode: {},
 			renameNode: vi.fn(),
 		});
+		workflowsStore.setNodes = vi.fn();
+		workflowsStore.setConnections = vi.fn();
 		workflowsStore.nodesByName = {};
 
 		builderStore.setBuilderMadeEdits = vi.fn();
@@ -181,7 +155,7 @@ describe('useWorkflowUpdate', () => {
 					name: 'Existing Node',
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const { updateWorkflow } = useWorkflowUpdate();
 
@@ -196,145 +170,6 @@ describe('useWorkflowUpdate', () => {
 				});
 			});
 
-			it('should match nodes by name+type when IDs differ (name-based reconciliation)', async () => {
-				// This tests the fallback behavior when node IDs change
-				// (e.g., when workflow SDK regenerates IDs during re-parsing)
-				const existingNode = createTestNode({
-					id: 'old-uuid-123',
-					name: 'Chat Trigger',
-					type: '@n8n/n8n-nodes-langchain.chatTrigger',
-					position: [100, 200],
-				}) as INodeUi;
-
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
-
-				const mockWorkflowObject = {
-					nodes: { 'Chat Trigger': { ...existingNode } },
-					connectionsBySourceNode: {},
-					renameNode: vi.fn(),
-				};
-				workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue(mockWorkflowObject);
-
-				const { updateWorkflow } = useWorkflowUpdate();
-
-				await updateWorkflow({
-					nodes: [
-						{
-							id: 'new-uuid-456', // Different ID!
-							name: 'Chat Trigger', // Same name
-							type: '@n8n/n8n-nodes-langchain.chatTrigger', // Same type
-							typeVersion: 1,
-							position: [300, 400], // New position should be ignored
-							parameters: { greeting: 'Hello' },
-						},
-					],
-					connections: {},
-				});
-
-				// Should NOT add a new node (would trigger maxNodes error for chatTrigger)
-				expect(mockCanvasOperations.addNodes).not.toHaveBeenCalled();
-				// Should NOT remove the existing node
-				expect(mockCanvasOperations.deleteNode).not.toHaveBeenCalled();
-				// Should sync state back to store (update in place)
-				expect(mockDocumentStore.setNodes).toHaveBeenCalled();
-			});
-
-			it('should preserve existing ID when reconciling by name+type', async () => {
-				const existingNode = createTestNode({
-					id: 'existing-id',
-					name: 'HTTP Request',
-					type: 'n8n-nodes-base.httpRequest',
-					position: [100, 200],
-					parameters: { url: 'http://old.com' },
-				}) as INodeUi;
-
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
-
-				const mockWorkflowObject = {
-					nodes: { 'HTTP Request': { ...existingNode } },
-					connectionsBySourceNode: {},
-					renameNode: vi.fn(),
-				};
-				workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue(mockWorkflowObject);
-
-				const { updateWorkflow } = useWorkflowUpdate();
-
-				await updateWorkflow({
-					nodes: [
-						{
-							id: 'different-id', // Different ID
-							name: 'HTTP Request', // Same name
-							type: 'n8n-nodes-base.httpRequest', // Same type
-							typeVersion: 1,
-							position: [300, 400],
-							parameters: { url: 'http://new.com' },
-						},
-					],
-					connections: {},
-				});
-
-				// Should update the node with the existing ID preserved
-				expect(mockDocumentStore.setNodes).toHaveBeenCalled();
-				const setNodesCall = vi.mocked(mockDocumentStore.setNodes).mock.calls[0][0];
-				expect(setNodesCall[0].id).toBe('existing-id');
-				expect(setNodesCall[0].parameters.url).toBe('http://new.com');
-			});
-
-			it('should add truly new nodes even when name-based reconciliation is active', async () => {
-				const existingNode = createTestNode({
-					id: 'existing-id',
-					name: 'HTTP Request',
-					type: 'n8n-nodes-base.httpRequest',
-				}) as INodeUi;
-
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
-
-				const mockWorkflowObject = {
-					nodes: { 'HTTP Request': { ...existingNode } },
-					connectionsBySourceNode: {},
-					renameNode: vi.fn(),
-				};
-				workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue(mockWorkflowObject);
-
-				const newNode = createTestNode({
-					id: 'brand-new-id',
-					name: 'Different Name', // Different name
-					type: 'n8n-nodes-base.set', // Different type
-				});
-
-				mockCanvasOperations.addNodes.mockResolvedValue([newNode as INodeUi]);
-
-				const { updateWorkflow } = useWorkflowUpdate();
-
-				await updateWorkflow({
-					nodes: [
-						{
-							id: 'existing-id',
-							name: 'HTTP Request',
-							type: 'n8n-nodes-base.httpRequest',
-							typeVersion: 1,
-							position: [0, 0],
-							parameters: {},
-						},
-						{
-							id: 'brand-new-id',
-							name: 'Different Name',
-							type: 'n8n-nodes-base.set',
-							typeVersion: 1,
-							position: [200, 0],
-							parameters: {},
-						},
-					],
-					connections: {},
-				});
-
-				// Should add the truly new node
-				expect(mockCanvasOperations.addNodes).toHaveBeenCalledWith(
-					[expect.objectContaining({ id: 'brand-new-id', name: 'Different Name' })],
-					expect.any(Object),
-				);
-			});
-
 			it('should update existing nodes in place', async () => {
 				const existingNode = createTestNode({
 					id: 'node-1',
@@ -343,7 +178,7 @@ describe('useWorkflowUpdate', () => {
 					position: [100, 200],
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const mockWorkflowObject = {
 					nodes: { 'Old Name': { ...existingNode } },
@@ -373,77 +208,8 @@ describe('useWorkflowUpdate', () => {
 				expect(mockCanvasOperations.deleteNode).not.toHaveBeenCalled();
 
 				// Should sync state back to store
-				expect(mockDocumentStore.setNodes).toHaveBeenCalled();
-				expect(mockDocumentStore.setConnections).toHaveBeenCalled();
-			});
-
-			it('should apply executeOnce when updated node has it set', async () => {
-				const existingNode = createTestNode({
-					id: 'node-1',
-					name: 'HTTP Request',
-					type: 'n8n-nodes-base.httpRequest',
-					position: [100, 200],
-					parameters: { url: 'http://example.com' },
-				}) as INodeUi;
-
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
-
-				const mockWorkflowObject = {
-					nodes: { 'HTTP Request': { ...existingNode } },
-					connectionsBySourceNode: {},
-					renameNode: vi.fn(),
-				};
-				workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue(mockWorkflowObject);
-
-				const { updateWorkflow } = useWorkflowUpdate();
-
-				await updateWorkflow({
-					nodes: [
-						{
-							id: 'node-1',
-							name: 'HTTP Request',
-							type: 'n8n-nodes-base.httpRequest',
-							typeVersion: 1,
-							position: [0, 0],
-							parameters: { url: 'http://example.com' },
-							executeOnce: true,
-						},
-					],
-					connections: {},
-				});
-
-				expect(mockDocumentStore.setNodes).toHaveBeenCalled();
-				const setNodesCall = vi.mocked(mockDocumentStore.setNodes).mock.calls[0][0];
-				expect(setNodesCall[0].executeOnce).toBe(true);
-			});
-
-			it('should pass executeOnce through to addNodes for new nodes', async () => {
-				const newNode = createTestNode({
-					id: 'new-node-1',
-					name: 'HTTP Request',
-					type: 'n8n-nodes-base.httpRequest',
-				});
-
-				mockCanvasOperations.addNodes.mockResolvedValue([
-					{ ...newNode, executeOnce: true } as INodeUi,
-				]);
-
-				const { updateWorkflow } = useWorkflowUpdate();
-
-				await updateWorkflow({
-					nodes: [
-						{
-							...newNode,
-							executeOnce: true,
-						},
-					],
-					connections: {},
-				});
-
-				expect(mockCanvasOperations.addNodes).toHaveBeenCalledWith(
-					[expect.objectContaining({ executeOnce: true })],
-					expect.any(Object),
-				);
+				expect(workflowsStore.setNodes).toHaveBeenCalled();
+				expect(workflowsStore.setConnections).toHaveBeenCalled();
 			});
 		});
 
@@ -454,7 +220,7 @@ describe('useWorkflowUpdate', () => {
 					name: 'Old Name',
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				// After rename, cloneWorkflowObject returns node with new name
 				const mockWorkflowObject = {
@@ -493,7 +259,7 @@ describe('useWorkflowUpdate', () => {
 					name: 'Same Name',
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const mockWorkflowObject = {
 					nodes: { 'Same Name': { ...existingNode } },
@@ -528,7 +294,7 @@ describe('useWorkflowUpdate', () => {
 					parameters: { url: 'http://example.com' },
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				// Rename fails
 				mockCanvasOperations.renameNode.mockResolvedValueOnce(false);
@@ -558,8 +324,8 @@ describe('useWorkflowUpdate', () => {
 				});
 
 				// Should still update node properties under old name
-				expect(mockDocumentStore.setNodes).toHaveBeenCalled();
-				const setNodesCall = vi.mocked(mockDocumentStore.setNodes).mock.calls[0][0];
+				expect(workflowsStore.setNodes).toHaveBeenCalled();
+				const setNodesCall = workflowsStore.setNodes.mock.calls[0][0];
 				expect(setNodesCall[0].name).toBe('Old Name');
 				expect(setNodesCall[0].parameters.url).toBe('http://updated.com');
 			});
@@ -573,7 +339,7 @@ describe('useWorkflowUpdate', () => {
 					parameters: { url: 'http://old.com' },
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const mockWorkflowObject = {
 					nodes: { 'HTTP Request': { ...existingNode } },
@@ -598,7 +364,7 @@ describe('useWorkflowUpdate', () => {
 					connections: {},
 				});
 
-				expect(mockDocumentStore.resetParametersLastUpdatedAt).toHaveBeenCalledWith('HTTP Request');
+				expect(mockWorkflowState.resetParametersLastUpdatedAt).toHaveBeenCalledWith('HTTP Request');
 			});
 
 			it('should not mark node as dirty when parameters are unchanged', async () => {
@@ -608,7 +374,7 @@ describe('useWorkflowUpdate', () => {
 					parameters: { url: 'http://same.com' },
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const mockWorkflowObject = {
 					nodes: { 'HTTP Request': { ...existingNode } },
@@ -633,7 +399,7 @@ describe('useWorkflowUpdate', () => {
 					connections: {},
 				});
 
-				expect(mockDocumentStore.resetParametersLastUpdatedAt).not.toHaveBeenCalled();
+				expect(mockWorkflowState.resetParametersLastUpdatedAt).not.toHaveBeenCalled();
 			});
 		});
 
@@ -694,7 +460,7 @@ describe('useWorkflowUpdate', () => {
 		});
 
 		describe('tidyUp behavior', () => {
-			it('should emit tidyUp without nodeIdsFilter when nodes are added', async () => {
+			it('should emit tidyUp event with new node IDs', async () => {
 				const newNode = createTestNode({
 					id: 'new-node-1',
 					name: 'New Node',
@@ -711,77 +477,49 @@ describe('useWorkflowUpdate', () => {
 
 				expect(canvasEventBusEmitMock).toHaveBeenCalledWith('tidyUp', {
 					source: 'builder-update',
-					nodeIdsFilter: undefined,
+					nodeIdsFilter: ['new-node-1'],
 					trackEvents: false,
 					trackHistory: true,
 					trackBulk: false,
 				});
 			});
 
-			it('should emit tidyUp without nodeIdsFilter when nodes are removed', async () => {
-				const existingNode = createTestNode({
-					id: 'existing-node',
-					name: 'Existing Node',
-				}) as INodeUi;
+			it('should combine new node IDs with passed nodeIdsToTidyUp', async () => {
+				const newNode = createTestNode({
+					id: 'new-node-2',
+					name: 'New Node',
+				});
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				mockCanvasOperations.addNodes.mockResolvedValue([newNode as INodeUi]);
 
 				const { updateWorkflow } = useWorkflowUpdate();
 
-				await updateWorkflow({
-					nodes: [], // Empty - existing node should be removed
-					connections: {},
-				});
+				await updateWorkflow(
+					{
+						nodes: [newNode],
+						connections: {},
+					},
+					{ nodeIdsToTidyUp: ['previous-node-1'] },
+				);
 
 				expect(canvasEventBusEmitMock).toHaveBeenCalledWith('tidyUp', {
 					source: 'builder-update',
-					nodeIdsFilter: undefined,
+					nodeIdsFilter: ['new-node-2', 'previous-node-1'],
 					trackEvents: false,
 					trackHistory: true,
 					trackBulk: false,
 				});
 			});
 
-			it('should emit tidyUp event even when there are no structural changes', async () => {
-				const existingNode = createTestNode({
-					id: 'node-1',
-					name: 'HTTP Request',
-					type: 'n8n-nodes-base.httpRequest',
-					parameters: { url: 'http://example.com' },
-				}) as INodeUi;
-
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
-
-				const mockWorkflowObject = {
-					nodes: { 'HTTP Request': { ...existingNode } },
-					connectionsBySourceNode: {},
-					renameNode: vi.fn(),
-				};
-				workflowsStore.cloneWorkflowObject = vi.fn().mockReturnValue(mockWorkflowObject);
-
+			it('should not emit tidyUp event when there are no node IDs to tidy up', async () => {
 				const { updateWorkflow } = useWorkflowUpdate();
 
 				await updateWorkflow({
-					nodes: [
-						{
-							id: 'node-1',
-							name: 'HTTP Request',
-							type: 'n8n-nodes-base.httpRequest',
-							typeVersion: 1,
-							position: [0, 0],
-							parameters: { url: 'http://updated.com' },
-						},
-					],
+					nodes: [],
 					connections: {},
 				});
 
-				expect(canvasEventBusEmitMock).toHaveBeenCalledWith('tidyUp', {
-					source: 'builder-update',
-					nodeIdsFilter: undefined,
-					trackEvents: false,
-					trackHistory: true,
-					trackBulk: false,
-				});
+				expect(canvasEventBusEmitMock).not.toHaveBeenCalled();
 			});
 		});
 
@@ -914,7 +652,7 @@ describe('useWorkflowUpdate', () => {
 					name: 'Existing Node',
 				}) as INodeUi;
 
-				(mockDocumentStore as { allNodes: INodeUi[] }).allNodes = [existingNode];
+				workflowsStore.allNodes = [existingNode];
 
 				const testError = new Error('Failed to clone workflow');
 				workflowsStore.cloneWorkflowObject = vi.fn().mockImplementation(() => {
@@ -982,47 +720,6 @@ describe('useWorkflowUpdate', () => {
 
 				expect(canvasEventBusEmitMock).not.toHaveBeenCalled();
 			});
-		});
-	});
-
-	describe('pin data deferral', () => {
-		it('should defer pin data via storeGeneratedPinData instead of applying directly', async () => {
-			builderStore.storeGeneratedPinData = vi.fn();
-			const { updateWorkflow } = useWorkflowUpdate();
-
-			const pinData = { 'Node A': [{ json: { test: true } }] };
-			await updateWorkflow({
-				nodes: [],
-				connections: {},
-				pinData,
-			});
-
-			expect(builderStore.storeGeneratedPinData).toHaveBeenCalledWith(pinData);
-		});
-
-		it('should not call storeGeneratedPinData when pinData is empty', async () => {
-			builderStore.storeGeneratedPinData = vi.fn();
-			const { updateWorkflow } = useWorkflowUpdate();
-
-			await updateWorkflow({
-				nodes: [],
-				connections: {},
-				pinData: {},
-			});
-
-			expect(builderStore.storeGeneratedPinData).not.toHaveBeenCalled();
-		});
-
-		it('should not call storeGeneratedPinData when pinData is undefined', async () => {
-			builderStore.storeGeneratedPinData = vi.fn();
-			const { updateWorkflow } = useWorkflowUpdate();
-
-			await updateWorkflow({
-				nodes: [],
-				connections: {},
-			});
-
-			expect(builderStore.storeGeneratedPinData).not.toHaveBeenCalled();
 		});
 	});
 });

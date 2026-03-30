@@ -52,7 +52,7 @@ provide(ExpressionLocalResolveContextSymbol, expressionResolveCtx);
 			<ul :class="$style.multipleNodesActions">
 				<li v-for="action of contextMenuItems" :key="action.id" :class="$style.multipleNodesAction">
 					<N8nButton
-						variant="subtle"
+						type="secondary"
 						:disabled="action.disabled"
 						@click="emit('contextMenuAction', action.id, nodeIds)"
 					>

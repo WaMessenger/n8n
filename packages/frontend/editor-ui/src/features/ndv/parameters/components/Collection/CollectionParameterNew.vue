@@ -307,13 +307,7 @@ function valueChanged(parameterData: IUpdateInformation) {
 					@select="optionSelected"
 				>
 					<template #trigger>
-						<N8nButton
-							class="n8n-button--highlightFill"
-							variant="subtle"
-							size="small"
-							icon="plus"
-							:label="placeholder"
-						/>
+						<N8nButton type="highlightFill" icon="plus" :label="placeholder" />
 					</template>
 				</N8nDropdown>
 			</div>
@@ -375,13 +369,7 @@ function valueChanged(parameterData: IUpdateInformation) {
 					@select="optionSelected"
 				>
 					<template #trigger>
-						<N8nButton
-							class="n8n-button--highlightFill"
-							variant="subtle"
-							size="small"
-							icon="plus"
-							:label="placeholder"
-						/>
+						<N8nButton type="highlightFill" icon="plus" :label="placeholder" />
 					</template>
 				</N8nDropdown>
 			</div>

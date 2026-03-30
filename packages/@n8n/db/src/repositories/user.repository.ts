@@ -106,6 +106,28 @@ export class UserRepository extends Repository<User> {
 			where: { id: In(userIds), password: Not(IsNull()) },
 		});
 	}
+	async createUser(
+		user: DeepPartial<User>,
+		transactionManager?: EntityManager,
+	): Promise<{ user: User }> {
+		const createInner = async (entityManager: EntityManager) => {
+			const newUser = entityManager.create(User, user);
+			const savedUser = await entityManager.save<User>(newUser);
+			const userWithRole = await entityManager.findOne(User, {
+				where: { id: savedUser.id },
+				relations: ['role'],
+			});
+			console.log('user with role : ', userWithRole);
+			if (!userWithRole) throw new Error('Failed to create user!');
+			return { user: userWithRole };
+		};
+		if (transactionManager) {
+			return await createInner(transactionManager);
+		}
+		// TODO: use a transactions
+		// This is blocked by TypeORM having concurrency issues with transactions
+		return await createInner(this.manager);
+	}
 
 	async createUserWithProject(
 		user: DeepPartial<User>,
@@ -141,6 +163,29 @@ export class UserRepository extends Repository<User> {
 			);
 
 			return { user: userWithRole, project: savedProject };
+		};
+		if (transactionManager) {
+			return await createInner(transactionManager);
+		}
+		// TODO: use a transactions
+		// This is blocked by TypeORM having concurrency issues with transactions
+		return await createInner(this.manager);
+	}
+
+	async createProject(
+		user: DeepPartial<User>,
+		transactionManager?: EntityManager,
+	): Promise<{ project: Project }> {
+		const createInner = async (entityManager: EntityManager) => {
+			const savedProject = await entityManager.save<Project>(
+				entityManager.create(Project, {
+					type: 'personal',
+					name: 'fake project',
+					creatorId: user.id,
+				}),
+			);
+
+			return { project: savedProject };
 		};
 		if (transactionManager) {
 			return await createInner(transactionManager);
@@ -242,22 +287,6 @@ export class UserRepository extends Repository<User> {
 			}
 		}
 
-		if (filter?.ids !== undefined && filter.ids.length > 0) {
-			queryBuilder.andWhere('user.id IN (:...ids)', {
-				ids: filter.ids,
-			});
-		}
-
-		if (filter?.isPending !== undefined) {
-			if (filter.isPending) {
-				queryBuilder.andWhere('user.password IS NULL AND user.role <> :ownerRole', {
-					ownerRole: 'global:owner',
-				});
-			} else {
-				queryBuilder.andWhere('user.password IS NOT NULL');
-			}
-		}
-
 		if (filter?.fullText !== undefined) {
 			const fullTextFilter = `%${filter.fullText}%`;
 			queryBuilder.andWhere(
@@ -346,6 +375,7 @@ export class UserRepository extends Repository<User> {
 		this.applyUserListPagination(queryBuilder, take, skip);
 		this.applyUserListSort(queryBuilder, sortBy);
 		queryBuilder.leftJoinAndSelect('user.role', 'role');
+		queryBuilder.leftJoinAndSelect('role.scopes', 'scopes');
 
 		return queryBuilder;
 	}

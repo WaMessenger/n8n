@@ -32,9 +32,7 @@ export type DataTableColumn = {
 	index: number;
 };
 
-export type DataTableColumnCreatePayload = Pick<DataTableColumn, 'name' | 'type'> & {
-	csvColumnName?: string;
-};
+export type DataTableColumnCreatePayload = Pick<DataTableColumn, 'name' | 'type'>;
 
 export type DataTableValue = string | number | boolean | Date | null;
 

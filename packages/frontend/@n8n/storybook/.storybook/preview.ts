@@ -4,7 +4,6 @@ import ElementPlus from 'element-plus';
 // @ts-expect-error no types
 import lang from 'element-plus/dist/locale/en.mjs';
 import { createPinia } from 'pinia';
-import { createMemoryHistory, createRouter } from 'vue-router';
 
 import { N8nPlugin } from '@n8n/design-system';
 import { i18nInstance } from '@n8n/i18n';
@@ -17,12 +16,6 @@ setup((app) => {
 	const pinia = createPinia();
 	app.use(pinia);
 	app.use(i18nInstance);
-
-	const router = createRouter({
-		history: createMemoryHistory(),
-		routes: [{ path: '/:catchAll(.*)', component: { template: '' } }],
-	});
-	app.use(router);
 
 	app.use(ElementPlus, {
 		locale: lang,
@@ -80,12 +73,10 @@ export const parameters = {
 				'Docs',
 				'Styleguide',
 				['Colors Primitives', 'Colors Tokens', 'Font', 'Spacing', 'Border'],
-				'Core',
-				'Assistant',
+				'Atoms',
+				'Modules',
 				'Chat',
-				'Tables',
-				'Utilities',
-				'Experimental',
+				'Editor',
 			],
 		},
 	},

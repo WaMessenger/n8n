@@ -241,11 +241,7 @@ const onSave = async (provisioningChangesConfirmed: boolean = false) => {
 
 const onTest = async () => {
 	try {
-		const metaDataConfig: Partial<SamlPreferences> =
-			ipsType.value === IdentityProviderSettingsType.URL
-				? { metadataUrl: metadataUrl.value }
-				: { metadata: metadata.value };
-		const url = await ssoStore.testSamlConfig(metaDataConfig);
+		const url = await ssoStore.testSamlConfig();
 
 		if (typeof window !== 'undefined') {
 			window.open(url, '_blank');
@@ -273,10 +269,6 @@ const validateSamlInput = () => {
 		}
 	}
 };
-
-const hasUnsavedChanges = computed(() => isSaveEnabled.value);
-
-defineExpose({ hasUnsavedChanges, onSave });
 
 onMounted(async () => {
 	await loadSamlConfig();
@@ -355,9 +347,9 @@ onMounted(async () => {
 				{{ i18n.baseText('settings.sso.settings.save') }}
 			</N8nButton>
 			<N8nButton
-				variant="subtle"
 				:disabled="!isTestEnabled"
 				size="large"
+				type="tertiary"
 				data-test-id="sso-test"
 				@click="onTest"
 			>

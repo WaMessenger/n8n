@@ -7,7 +7,7 @@ import {
 	type SupplyData,
 } from 'n8n-workflow';
 
-import { logWrapper } from '@n8n/ai-utilities';
+import { logWrapper } from '@utils/logWrapper';
 
 export class RerankerCohere implements INodeType {
 	description: INodeTypeDescription = {

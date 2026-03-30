@@ -1,7 +1,7 @@
 import type { MigrationContext, ReversibleMigration } from '../migration-types';
 
 export class AddAPIKeyColumn1652905585850 implements ReversibleMigration {
-	withFKsDisabled = true as const;
+	transaction = false as const;
 
 	async up({ queryRunner, tablePrefix }: MigrationContext) {
 		await queryRunner.query(

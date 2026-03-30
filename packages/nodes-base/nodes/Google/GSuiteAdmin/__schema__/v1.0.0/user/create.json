@@ -1,9 +1,6 @@
 {
     "type": "object",
     "properties": {
-        "changePasswordAtNextLogin": {
-            "type": "boolean"
-        },
         "creationTime": {
             "type": "string"
         },
@@ -46,5 +43,5 @@
             "type": "string"
         }
     },
-    "version": 2
+    "version": 1
 }

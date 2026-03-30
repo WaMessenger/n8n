@@ -5,10 +5,9 @@ import TestTableBase from '../components/shared/TestTableBase.vue';
 import { useI18n } from '@n8n/i18n';
 import { useToast } from '@/app/composables/useToast';
 import { VIEWS } from '@/app/constants';
-import { useInjectWorkflowId } from '@/app/composables/useInjectWorkflowId';
 import type { BaseTextKey } from '@n8n/i18n';
 import { useEvaluationStore } from '../evaluation.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { convertToDisplayDate } from '@/app/utils/formatters/dateFormatter';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -56,7 +55,7 @@ export type Header = TestTableColumn<TestCaseExecutionRecord & { index: number }
 const router = useRouter();
 const toast = useToast();
 const evaluationStore = useEvaluationStore();
-const workflowsListStore = useWorkflowsListStore();
+const workflowsStore = useWorkflowsStore();
 const locale = useI18n();
 const workflowsCache = useWorkflowSettingsCache();
 
@@ -65,10 +64,8 @@ const testCases = ref<TestCaseExecutionRecord[]>([]);
 const hasFailedTestCases = ref<boolean>(false);
 
 const runId = computed(() => router.currentRoute.value.params.runId as string);
-const workflowId = useInjectWorkflowId();
-const workflowName = computed(
-	() => workflowsListStore.getWorkflowById(workflowId.value)?.name ?? '',
-);
+const workflowId = computed(() => router.currentRoute.value.params.name as string);
+const workflowName = computed(() => workflowsStore.getWorkflowById(workflowId.value)?.name ?? '');
 
 const cachedUserPreferences = ref<UserEvaluationPreferences | undefined>();
 const expandedRows = ref<Set<string>>(new Set());
@@ -317,8 +314,8 @@ onMounted(async () => {
 			</div>
 			<div :class="$style.runsHeaderButtons">
 				<N8nIconButton
-					variant="subtle"
 					:icon="isAllExpanded ? 'chevrons-down-up' : 'chevrons-up-down'"
+					type="secondary"
 					size="medium"
 					@click="toggleAllExpansion"
 				/>

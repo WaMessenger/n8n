@@ -8,7 +8,7 @@ import type {
 export class WolframAlphaApi implements ICredentialType {
 	name = 'wolframAlphaApi';
 
-	displayName = 'Wolfram Alpha API';
+	displayName = 'WolframAlphaApi';
 
 	documentationUrl = 'wolframalpha';
 

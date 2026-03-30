@@ -35,12 +35,9 @@
                             }
                         }
                     }
-                },
-                "sorting": {
-                    "type": "string"
                 }
             }
         }
     },
-    "version": 6
+    "version": 5
 }

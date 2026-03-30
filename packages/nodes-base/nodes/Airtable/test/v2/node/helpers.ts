@@ -5,7 +5,7 @@ import type { IDataObject, IExecuteFunctions, IGetNodeParameterOptions, INode } 
 export const node: INode = {
 	id: '11',
 	name: 'Airtable node',
-	typeVersion: 2.2,
+	typeVersion: 2,
 	type: 'n8n-nodes-base.airtable',
 	position: [42, 42],
 	parameters: {
@@ -13,11 +13,7 @@ export const node: INode = {
 	},
 };
 
-export const createMockExecuteFunction = (
-	nodeParameters: IDataObject,
-	typeVersion = node.typeVersion,
-) => {
-	const mockNode = typeVersion === node.typeVersion ? node : { ...node, typeVersion };
+export const createMockExecuteFunction = (nodeParameters: IDataObject) => {
 	const fakeExecuteFunction = {
 		getInputData: jest.fn(() => {
 			return [{ json: {} }];
@@ -34,7 +30,7 @@ export const createMockExecuteFunction = (
 			},
 		),
 		getNode: jest.fn(() => {
-			return mockNode;
+			return node;
 		}),
 		helpers: { constructExecutionMetaData: jest.fn(constructExecutionMetaData) },
 		continueOnFail: jest.fn(() => false),

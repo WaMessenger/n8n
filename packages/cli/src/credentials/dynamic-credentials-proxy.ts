@@ -11,7 +11,6 @@ import type {
 import { toCredentialContext, UnexpectedError } from 'n8n-workflow';
 
 import type {
-	CredentialResolutionResult,
 	CredentialResolveMetadata,
 	ICredentialResolutionProvider,
 } from './credential-resolution-provider.interface';
@@ -42,7 +41,8 @@ export class DynamicCredentialsProxy
 		staticData: ICredentialDataDecryptedObject,
 		executionContext?: IExecutionContext,
 		workflowSettings?: IWorkflowSettings,
-	): Promise<CredentialResolutionResult> {
+		canUseExternalSecrets?: boolean,
+	): Promise<ICredentialDataDecryptedObject> {
 		if (!this.resolvingProvider) {
 			if (credentialsResolveMetadata.isResolvable) {
 				this.logger.warn(
@@ -50,13 +50,14 @@ export class DynamicCredentialsProxy
 				);
 				throw new Error('No dynamic credential resolving provider set');
 			}
-			return { data: staticData, isDynamic: false };
+			return staticData;
 		}
 		return await this.resolvingProvider.resolveIfNeeded(
 			credentialsResolveMetadata,
 			staticData,
 			executionContext,
 			workflowSettings,
+			canUseExternalSecrets,
 		);
 	}
 

@@ -5,11 +5,7 @@ import { z } from 'zod';
 import type { BuilderTool, BuilderToolBase } from '@/utils/stream-processor';
 
 import { NodeTypeNotFoundError, ToolExecutionError, ValidationError } from '../errors';
-import {
-	createNodeInstance,
-	generateUniqueName,
-	type NodeSettings,
-} from './utils/node-creation.utils';
+import { createNodeInstance, generateUniqueName } from './utils/node-creation.utils';
 import { calculateNodePosition } from './utils/node-positioning.utils';
 import { isSubNode } from '../utils/node-helpers';
 import { createProgressReporter } from './helpers/progress';
@@ -18,26 +14,6 @@ import { getCurrentWorkflow, addNodeToWorkflow, getWorkflowState } from './helpe
 import { findNodeType } from './helpers/validation';
 import type { AddedNode } from '../types/nodes';
 import type { AddNodeOutput } from '../types/tools';
-
-/**
- * Schema for optional node execution settings
- */
-const nodeSettingsSchema = z
-	.object({
-		executeOnce: z
-			.boolean()
-			.optional()
-			.describe(
-				'When true, node executes only once using data from the first item, ignoring all additional items',
-			),
-		onError: z
-			.enum(['stopWorkflow', 'continueRegularOutput', 'continueErrorOutput'])
-			.optional()
-			.describe(
-				'Error handling: stopWorkflow (halt), continueRegularOutput (continue with input data), continueErrorOutput (separate errors to error output branch)',
-			),
-	})
-	.optional();
 
 const baseSchema = {
 	nodeType: z.string().describe('The type of node to add (e.g., n8n-nodes-base.httpRequest)'),
@@ -56,9 +32,6 @@ const baseSchema = {
 		.describe(
 			'Initial parameters to set on the node. This includes: (1) connection-affecting parameters like mode, hasOutputParser, textSplittingMode; (2) resource/operation for nodes with multiple resources (Gmail, Notion, Google Sheets, etc.). Pass an empty object {} if no initial parameters are needed.',
 		),
-	nodeSettings: nodeSettingsSchema.describe(
-		'Optional node execution settings. Only set when specific behavior is needed.',
-	),
 };
 
 /**
@@ -90,7 +63,6 @@ function createNode(
 	nodeTypes: INodeTypeDescription[],
 	initialParameters?: INodeParameters,
 	id?: string,
-	nodeSettings?: NodeSettings,
 ): INode {
 	// Generate unique name
 	const baseName = customName ?? nodeType.defaults?.name ?? nodeType.displayName;
@@ -99,16 +71,8 @@ function createNode(
 	// Calculate position
 	const position = calculateNodePosition(existingNodes, isSubNode(nodeType), nodeTypes);
 
-	// Create the node instance with initial parameters and settings
-	return createNodeInstance(
-		nodeType,
-		typeVersion,
-		uniqueName,
-		position,
-		initialParameters,
-		id,
-		nodeSettings,
-	);
+	// Create the node instance with initial parameters
+	return createNodeInstance(nodeType, typeVersion, uniqueName, position, initialParameters, id);
 }
 
 /**
@@ -170,14 +134,8 @@ export function createAddNodeTool(nodeTypes: INodeTypeDescription[]): BuilderToo
 					validatedInput = nodeCreationSchema.parse(input);
 				}
 
-				const {
-					nodeType,
-					nodeVersion,
-					name,
-					initialParametersReasoning,
-					initialParameters,
-					nodeSettings,
-				} = validatedInput;
+				const { nodeType, nodeVersion, name, initialParametersReasoning, initialParameters } =
+					validatedInput;
 
 				// Report tool start
 				reporter.start(validatedInput);
@@ -211,7 +169,6 @@ export function createAddNodeTool(nodeTypes: INodeTypeDescription[]): BuilderToo
 					nodeTypes,
 					initialParameters as INodeParameters,
 					id,
-					nodeSettings,
 				);
 
 				// Build node info
@@ -264,13 +221,13 @@ export function createAddNodeTool(nodeTypes: INodeTypeDescription[]): BuilderToo
 
 To add multiple nodes, call this tool multiple times in parallel.
 
-Provide both:
+CRITICAL: You MUST provide:
 1. initialParametersReasoning - Explain why you're choosing specific initial parameters or using {}
 2. initialParameters - The actual parameters (use {} for nodes without special needs)
 
-Explicitly set parameters that affect connections or define the node's behavior rather than relying on defaults.
+IMPORTANT: DO NOT rely on default values! Always explicitly set parameters that affect connections or define the node's behavior.
 
-Reasoning examples:
+REASONING EXAMPLES:
 - "Vector Store has dynamic inputs that change based on mode parameter, setting mode:insert to accept document inputs"
 - "HTTP Request has static inputs/outputs, no initial parameters needed"
 - "Gmail needs resource:message and operation:send to send emails"
@@ -292,14 +249,7 @@ INITIAL PARAMETERS (set explicitly when needed):
   - Set resource AND operation based on user intent (e.g., { resource: "message", operation: "send" })
 - Regular nodes (HTTP Request, Set, Code, etc.): {}
 
-Consider the initialParametersReasoning first, then set initialParameters accordingly.
-
-NODE SETTINGS (optional - only set when specific behavior is needed):
-- executeOnce: true - Node executes only once using the first item, ignoring additional items (e.g., send one notification even if 10 items arrive)
-- onError: Controls what happens when the node errors
-  - 'stopWorkflow' (default) - Halts entire workflow immediately
-  - 'continueRegularOutput' - Continues with input data passed through (error info in json), failed items not separated
-  - 'continueErrorOutput' - Separates errors to dedicated error output branch (last output index), successful items continue normally`,
+Think through the initialParametersReasoning FIRST, then set initialParameters based on your reasoning.`,
 			schema: nodeCreationSchema,
 		},
 	);

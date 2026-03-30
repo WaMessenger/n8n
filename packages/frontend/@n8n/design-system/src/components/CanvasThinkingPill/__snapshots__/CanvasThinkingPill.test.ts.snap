@@ -49,12 +49,8 @@ exports[`N8nCanvasThinkingPill > renders canvas thinking pill correctly 1`] = `
       class="text"
     >
       
-      <div
-        class="wrapper"
-      >
-        Working... 
-        <!--v-if-->
-      </div>
+       Working... 
+      <!--v-if-->
       
     </span>
   </div>

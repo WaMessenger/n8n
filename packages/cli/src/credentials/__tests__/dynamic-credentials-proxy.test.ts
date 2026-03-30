@@ -7,7 +7,6 @@ import type {
 } from 'n8n-workflow';
 
 import type {
-	CredentialResolutionResult,
 	CredentialResolveMetadata,
 	ICredentialResolutionProvider,
 } from '../credential-resolution-provider.interface';
@@ -54,7 +53,7 @@ describe('DynamicCredentialsProxy', () => {
 		it('should return static data when no provider is set and credential is not resolvable', async () => {
 			const result = await proxy.resolveIfNeeded(credentialMetadata, staticData);
 
-			expect(result).toEqual({ data: staticData, isDynamic: false });
+			expect(result).toBe(staticData);
 			expect(mockLogger.warn).not.toHaveBeenCalled();
 		});
 
@@ -71,20 +70,18 @@ describe('DynamicCredentialsProxy', () => {
 		});
 
 		it('should delegate to provider when set', async () => {
-			const dynamicResult: CredentialResolutionResult = {
-				data: { token: 'dynamic-token' },
-				isDynamic: true,
-			};
-			mockResolverProvider.resolveIfNeeded.mockResolvedValue(dynamicResult);
+			const dynamicData = { token: 'dynamic-token' };
+			mockResolverProvider.resolveIfNeeded.mockResolvedValue(dynamicData);
 
 			proxy.setResolverProvider(mockResolverProvider);
 
 			const result = await proxy.resolveIfNeeded(credentialMetadata, staticData);
 
-			expect(result).toBe(dynamicResult);
+			expect(result).toBe(dynamicData);
 			expect(mockResolverProvider.resolveIfNeeded).toHaveBeenCalledWith(
 				credentialMetadata,
 				staticData,
+				undefined,
 				undefined,
 				undefined,
 			);
@@ -99,11 +96,9 @@ describe('DynamicCredentialsProxy', () => {
 			const workflowSettings: IWorkflowSettings = {
 				executionTimeout: 300,
 			};
+			const canUseExternalSecrets = true;
 
-			mockResolverProvider.resolveIfNeeded.mockResolvedValue({
-				data: staticData,
-				isDynamic: false,
-			});
+			mockResolverProvider.resolveIfNeeded.mockResolvedValue(staticData);
 			proxy.setResolverProvider(mockResolverProvider);
 
 			await proxy.resolveIfNeeded(
@@ -111,6 +106,7 @@ describe('DynamicCredentialsProxy', () => {
 				staticData,
 				executionContext,
 				workflowSettings,
+				canUseExternalSecrets,
 			);
 
 			expect(mockResolverProvider.resolveIfNeeded).toHaveBeenCalledWith(
@@ -118,6 +114,7 @@ describe('DynamicCredentialsProxy', () => {
 				staticData,
 				executionContext,
 				workflowSettings,
+				canUseExternalSecrets,
 			);
 		});
 	});

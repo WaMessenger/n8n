@@ -45,7 +45,6 @@ import { useNDVStore } from '@/features/ndv/shared/ndv.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useUsersStore } from '@/features/settings/users/users.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import type { NodeSettingsTab } from '@/app/types/nodeSettings';
 import { getNodeIconSource } from '@/app/utils/nodeIcon';
 import {
@@ -61,13 +60,11 @@ import { useResizeObserver } from '@vueuse/core';
 import CommunityNodeFooter from '@/features/settings/communityNodes/components/nodeCreator/CommunityNodeFooter.vue';
 import CommunityNodeUpdateInfo from '@/features/settings/communityNodes/components/nodeCreator/CommunityNodeUpdateInfo.vue';
 import NodeExecuteButton from '@/app/components/NodeExecuteButton.vue';
-import QuickConnectBanner from '@/features/credentials/quickConnect/components/QuickConnectBanner.vue';
-import { useQuickConnect } from '@/features/credentials/quickConnect/composables/useQuickConnect';
 
 import { N8nBlockUi, N8nIcon, N8nNotice, N8nText } from '@n8n/design-system';
 import { useRoute } from 'vue-router';
 import { useSettingsStore } from '@/app/stores/settings.store';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
+import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 import { ProjectTypes } from '@/features/collaboration/projects/projects.types';
 
 const props = withDefaults(
@@ -124,8 +121,7 @@ const nodeValues = ref<INodeParameters>(getNodeSettingsInitialValues());
 const nodeTypesStore = useNodeTypesStore();
 const ndvStore = useNDVStore();
 const workflowsStore = useWorkflowsStore();
-const workflowsListStore = useWorkflowsListStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
+const workflowState = injectWorkflowState();
 const credentialsStore = useCredentialsStore();
 const historyStore = useHistoryStore();
 
@@ -160,7 +156,7 @@ const isDemoRoute = computed(() => route?.name === VIEWS.DEMO);
 const { isPreviewMode } = useSettingsStore();
 const isDemoPreview = computed(() => isDemoRoute.value && isPreviewMode);
 const currentWorkflow = computed(
-	() => workflowsListStore.getWorkflowById(workflowsStore.workflowObject.id), // @TODO check if we actually need workflowObject here
+	() => workflowsStore.getWorkflowById(workflowsStore.workflowObject.id), // @TODO check if we actually need workflowObject here
 );
 const hasForeignCredential = computed(() => props.foreignCredentials.length > 0);
 const isHomeProjectTeam = computed(
@@ -183,8 +179,6 @@ const { installedPackage, isUpdateCheckAvailable } = useInstalledCommunityPackag
 const isTriggerNode = computed(() => !!node.value && nodeTypesStore.isTriggerNode(node.value.type));
 
 const isToolNode = computed(() => !!node.value && nodeTypesStore.isToolNode(node.value.type));
-
-const isModelNode = computed(() => !!node.value && nodeTypesStore.isModelNode(node.value.type));
 
 const isExecutable = computed(() =>
 	nodeHelpers.isNodeExecutable(node.value, props.executable, props.foreignCredentials),
@@ -249,27 +243,6 @@ const isDisplayingCredentials = computed(
 		0,
 );
 
-const displayedCredentialTypes = computed(() =>
-	credentialsStore
-		.getCredentialTypesNodeDescriptions('', nodeType.value)
-		.filter((credentialTypeDescription) => displayCredentials(credentialTypeDescription))
-		.map((desc) => desc.name),
-);
-
-const { getQuickConnectOptionByCredentialTypes } = useQuickConnect();
-const quickConnect = computed(() =>
-	getQuickConnectOptionByCredentialTypes(displayedCredentialTypes.value),
-);
-
-const showQuickConnectBanner = computed(
-	() =>
-		quickConnect.value &&
-		!areAllCredentialsSet.value &&
-		!isReadOnly.value &&
-		!isDemoPreview.value &&
-		!props.isEmbeddedInCanvas,
-);
-
 const showNoParametersNotice = computed(
 	() =>
 		!isDisplayingCredentials.value &&
@@ -282,7 +255,7 @@ const isCommunityNode = computed(() => !!node.value && isCommunityPackageName(no
 const packageName = computed(() => node.value?.type.split('.')[0] ?? '');
 
 const usedCredentials = computed(() =>
-	Object.values(workflowDocumentStore?.value?.usedCredentials ?? {}).filter((credential) =>
+	Object.values(workflowsStore.usedCredentials).filter((credential) =>
 		Object.values(node.value?.credentials || []).find(
 			(nodeCredential) => nodeCredential.id === credential.id,
 		),
@@ -308,8 +281,7 @@ const featureRequestUrl = computed(() => {
 
 const hasOutputConnection = computed(() => {
 	if (!node.value) return false;
-	const outgoingConnections =
-		workflowDocumentStore?.value?.outgoingConnectionsByNodeName(node.value.name) ?? {};
+	const outgoingConnections = workflowsStore.outgoingConnectionsByNodeName(node.value.name);
 
 	// Check if there's at-least one output connection
 	return (Object.values(outgoingConnections)?.[0]?.[0] ?? []).length > 0;
@@ -333,7 +305,7 @@ const valueChanged = (parameterData: IUpdateInformation) => {
 		return;
 	}
 
-	const _node = workflowDocumentStore?.value?.getNodeByName(nodeNameBefore) ?? null;
+	const _node = workflowsStore.getNodeByName(nodeNameBefore);
 
 	if (_node === null) {
 		return;
@@ -419,7 +391,7 @@ const valueChanged = (parameterData: IUpdateInformation) => {
 				value: nodeParameters,
 			};
 
-			workflowDocumentStore?.value?.setNodeParameters(updateInformation);
+			workflowState.setNodeParameters(updateInformation);
 
 			nodeHelpers.updateNodeParameterIssuesByName(_node.name);
 			nodeHelpers.updateNodeCredentialIssuesByName(_node.name);
@@ -449,7 +421,7 @@ const valueChanged = (parameterData: IUpdateInformation) => {
 			value: newValue,
 		};
 
-		workflowDocumentStore?.value?.setNodeValue(updateInformation);
+		workflowState.setNodeValue(updateInformation);
 	}
 };
 
@@ -485,7 +457,7 @@ const populateHiddenIssuesSet = () => {
 };
 
 const nodeSettings = computed(() =>
-	createCommonNodeSettings(isToolNode.value || isModelNode.value, i18n.baseText.bind(i18n)),
+	createCommonNodeSettings(isToolNode.value, i18n.baseText.bind(i18n)),
 );
 
 const iconSource = computed(() =>
@@ -509,9 +481,9 @@ const onNodeExecute = () => {
 
 const credentialSelected = (updateInformation: INodeUpdatePropertiesInformation) => {
 	// Update the values on the node
-	workflowDocumentStore?.value?.updateNodeProperties(updateInformation);
+	workflowState.updateNodeProperties(updateInformation);
 
-	const node = workflowDocumentStore?.value?.getNodeByName(updateInformation.name) ?? null;
+	const node = workflowsStore.getNodeByName(updateInformation.name);
 
 	if (node) {
 		// Update the issues
@@ -761,11 +733,6 @@ function handleSelectAction(params: INodeParameters) {
 					@activate="onWorkflowActivate"
 					@parameter-blur="onParameterBlur"
 				>
-					<QuickConnectBanner
-						v-if="showQuickConnectBanner"
-						:text="quickConnect?.text ?? ''"
-						:class="$style.quickConnectBanner"
-					/>
 					<NodeCredentials
 						v-if="!isEmbeddedInCanvas && !isDemoPreview"
 						:node="node"
@@ -887,10 +854,6 @@ function handleSelectAction(params: INodeParameters) {
 		font-weight: var(--font-weight--bold);
 		color: var(--color--text--tint-1);
 	}
-}
-
-.quickConnectBanner {
-	margin-top: var(--spacing--sm);
 }
 
 .uiBlockerNdvV2 {

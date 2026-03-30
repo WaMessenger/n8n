@@ -5,14 +5,11 @@ import type { ProgrammaticEvaluationInput, ProgrammaticViolation } from '@/valid
 import {
 	evaluateConnections,
 	evaluateCredentials,
-	evaluateGraphValidation,
 	evaluateNodes,
-	evaluateParameters,
 	evaluateTools,
 	evaluateAgentPrompt,
 	evaluateFromAi,
 	evaluateTrigger,
-	evaluateNodeUsage,
 } from './evaluators';
 import {
 	evaluateWorkflowSimilarity,
@@ -24,7 +21,7 @@ export async function programmaticEvaluation(
 	input: ProgrammaticEvaluationInput,
 	nodeTypes: INodeTypeDescription[],
 ) {
-	const { generatedWorkflow, referenceWorkflows, generatedCode, preset = 'standard' } = input;
+	const { generatedWorkflow, referenceWorkflows, preset = 'standard' } = input;
 
 	const connectionsEvaluationResult = evaluateConnections(generatedWorkflow, nodeTypes);
 	const nodesEvaluationResult = evaluateNodes(generatedWorkflow, nodeTypes);
@@ -33,9 +30,6 @@ export async function programmaticEvaluation(
 	const toolsEvaluationResult = evaluateTools(generatedWorkflow, nodeTypes);
 	const fromAiEvaluationResult = evaluateFromAi(generatedWorkflow, nodeTypes);
 	const credentialsEvaluationResult = evaluateCredentials(generatedWorkflow);
-	const graphValidationResult = evaluateGraphValidation(generatedCode);
-	const nodeUsageEvaluationResult = evaluateNodeUsage(generatedWorkflow);
-	const parametersEvaluationResult = evaluateParameters(generatedWorkflow, nodeTypes);
 
 	// Workflow similarity evaluation
 	let similarityEvaluationResult = null;
@@ -78,10 +72,7 @@ export async function programmaticEvaluation(
 		tools: toolsEvaluationResult,
 		fromAi: fromAiEvaluationResult,
 		credentials: credentialsEvaluationResult,
-		nodeUsage: nodeUsageEvaluationResult,
-		parameters: parametersEvaluationResult,
 		similarity: similarityEvaluationResult,
-		graphValidation: graphValidationResult,
 	});
 
 	return {
@@ -93,9 +84,6 @@ export async function programmaticEvaluation(
 		tools: toolsEvaluationResult,
 		fromAi: fromAiEvaluationResult,
 		credentials: credentialsEvaluationResult,
-		nodeUsage: nodeUsageEvaluationResult,
-		parameters: parametersEvaluationResult,
 		similarity: similarityEvaluationResult,
-		graphValidation: graphValidationResult,
 	};
 }

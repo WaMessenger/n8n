@@ -1,0 +1,56 @@
+get:
+  x-eov-operation-id: getUsage
+  x-eov-operation-handler: v1/handlers/credits/credits.handler
+  tags:
+    - Plans
+  summary: Get credit usage statistics
+  description: Get current usage statistics for a project's active credit allocation
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Project ID
+      example: VmwOO9HeTEj20kxM
+  responses:
+    '200':
+      description: Usage statistics retrieved successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              planId:
+                type: number
+                description: Credit allocation ID
+              totalCredit:
+                type: number
+                description: Total credit allocated
+              usedCredit:
+                type: number
+                description: Credit used so far
+              remainingCredit:
+                type: number
+                description: Remaining credit
+              usagePercentage:
+                type: number
+                description: Usage percentage
+              startDate:
+                type: string
+                format: date-time
+                description: Credit allocation start date
+              endDate:
+                type: string
+                format: date-time
+                description: Credit allocation end date
+              isActive:
+                type: boolean
+                description: Whether credit allocation is active
+              isOverLimit:
+                type: boolean
+                description: Whether usage has exceeded limit
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

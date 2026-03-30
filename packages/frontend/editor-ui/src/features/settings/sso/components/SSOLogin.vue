@@ -30,8 +30,9 @@ const onSSOLogin = async () => {
 			<span>{{ i18n.baseText('sso.login.divider') }}</span>
 		</div>
 		<N8nButton
-			variant="outline"
 			size="large"
+			type="primary"
+			outline
 			:label="i18n.baseText('sso.login.button')"
 			@click="onSSOLogin"
 		/>
@@ -40,15 +41,10 @@ const onSSOLogin = async () => {
 
 <style lang="scss" module>
 .ssoLogin {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
 	text-align: center;
 }
 
 .divider {
-	width: 100%;
 	position: relative;
 	text-transform: uppercase;
 

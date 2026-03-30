@@ -10,7 +10,6 @@ import debounce from 'lodash/debounce';
 import { VIEWS } from '@/app/constants';
 import type { IWorkflowDb } from '@/Interface';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import type { CommandGroup, CommandBarItem } from '../types';
 import { useTagsStore } from '@/features/shared/tags/tags.store';
@@ -36,7 +35,6 @@ export function useWorkflowNavigationCommands(options: {
 	const nodeTypesStore = useNodeTypesStore();
 	const credentialsStore = useCredentialsStore();
 	const workflowsStore = useWorkflowsStore();
-	const workflowsListStore = useWorkflowsListStore();
 	const projectsStore = useProjectsStore();
 	const tagsStore = useTagsStore();
 	const sourceControlStore = useSourceControlStore();
@@ -80,19 +78,19 @@ export function useWorkflowNavigationCommands(options: {
 			const matchedTag = tagsStore.allTags.find((tag) => tag.name.toLowerCase() === trimmedLower);
 
 			// Search workflows by name with minimal fields
-			const nameSearchPromise = workflowsListStore.searchWorkflows({
+			const nameSearchPromise = workflowsStore.searchWorkflows({
 				query: trimmed,
-				select: ['id', 'name', 'versionId', 'ownedBy', 'parentFolder', 'isArchived', 'description'],
+				select: ['id', 'name', 'active', 'ownedBy', 'parentFolder', 'isArchived', 'description'],
 			});
 
 			const nodeTypeSearchPromise =
 				matchedNodeTypeNames.length > 0
-					? workflowsListStore.searchWorkflows({
+					? workflowsStore.searchWorkflows({
 							nodeTypes: matchedNodeTypeNames,
 							select: [
 								'id',
 								'name',
-								'versionId',
+								'active',
 								'nodes',
 								'ownedBy',
 								'parentFolder',
@@ -103,12 +101,12 @@ export function useWorkflowNavigationCommands(options: {
 					: Promise.resolve([]);
 
 			const tagSearchPromise = matchedTag
-				? workflowsListStore.searchWorkflows({
+				? workflowsStore.searchWorkflows({
 						tags: [matchedTag.name],
 						select: [
 							'id',
 							'name',
-							'versionId',
+							'active',
 							'ownedBy',
 							'tags',
 							'parentFolder',

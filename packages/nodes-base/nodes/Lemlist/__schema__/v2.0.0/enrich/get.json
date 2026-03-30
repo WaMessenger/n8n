@@ -27,17 +27,8 @@
                         "companyDomain": {
                             "type": "string"
                         },
-                        "companyEmployeesOnLinkedin": {
-                            "type": "integer"
-                        },
-                        "companyFoundedOn": {
-                            "type": "integer"
-                        },
                         "companyHeadQuarter": {
                             "type": "string"
-                        },
-                        "companyId": {
-                            "type": "integer"
                         },
                         "companyIndustry": {
                             "type": "string"
@@ -51,19 +42,7 @@
                         "companyName": {
                             "type": "string"
                         },
-                        "companySize": {
-                            "type": "string"
-                        },
-                        "companySpecialities": {
-                            "type": "string"
-                        },
-                        "companyTagline": {
-                            "type": "string"
-                        },
                         "companyType": {
-                            "type": "string"
-                        },
-                        "companyWebsite": {
                             "type": "string"
                         },
                         "firstName": {
@@ -116,31 +95,16 @@
                                             "foundedOn": {
                                                 "type": "integer"
                                             },
-                                            "headQuarter": {
-                                                "type": "string"
-                                            },
-                                            "id": {
-                                                "type": "integer"
-                                            },
                                             "industry": {
                                                 "type": "string"
                                             },
-                                            "linkedinUrl": {
-                                                "type": "string"
-                                            },
                                             "linkedinUrlSalesNav": {
-                                                "type": "string"
-                                            },
-                                            "logo": {
                                                 "type": "string"
                                             },
                                             "name": {
                                                 "type": "string"
                                             },
                                             "size": {
-                                                "type": "string"
-                                            },
-                                            "specialities": {
                                                 "type": "string"
                                             },
                                             "tagline": {
@@ -157,17 +121,6 @@
                                     "date": {
                                         "type": "object",
                                         "properties": {
-                                            "end": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "month": {
-                                                        "type": "integer"
-                                                    },
-                                                    "year": {
-                                                        "type": "integer"
-                                                    }
-                                                }
-                                            },
                                             "start": {
                                                 "type": "object",
                                                 "properties": {
@@ -189,17 +142,6 @@
                                                 "date": {
                                                     "type": "object",
                                                     "properties": {
-                                                        "end": {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "month": {
-                                                                    "type": "integer"
-                                                                },
-                                                                "year": {
-                                                                    "type": "integer"
-                                                                }
-                                                            }
-                                                        },
                                                         "start": {
                                                             "type": "object",
                                                             "properties": {
@@ -222,13 +164,7 @@
                                 }
                             }
                         },
-                        "project": {
-                            "type": "string"
-                        },
                         "skills": {
-                            "type": "string"
-                        },
-                        "summary": {
                             "type": "string"
                         },
                         "tagline": {
@@ -268,5 +204,5 @@
             }
         }
     },
-    "version": 5
+    "version": 4
 }

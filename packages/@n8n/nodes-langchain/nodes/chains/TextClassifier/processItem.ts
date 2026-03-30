@@ -36,12 +36,8 @@ export async function processItem(
 		itemIndex,
 		SYSTEM_PROMPT_TEMPLATE,
 	) as string;
-	const escapedTemplate = (systemPromptTemplateOpt ?? SYSTEM_PROMPT_TEMPLATE)
-		.replace(/[{}]/g, (match) => match + match)
-		.replaceAll('{{categories}}', '{categories}');
-
 	const systemPromptTemplate = SystemMessagePromptTemplate.fromTemplate(
-		`${escapedTemplate}
+		`${systemPromptTemplateOpt ?? SYSTEM_PROMPT_TEMPLATE}
 	{format_instructions}
 	${multiClassPrompt}
 	${fallbackPrompt}`,

@@ -7,7 +7,7 @@ import path from 'path';
 import type { MigrationContext, IrreversibleMigration } from '../migration-types';
 
 export class MigrateIntegerKeysToString1690000000002 implements IrreversibleMigration {
-	withFKsDisabled = true as const;
+	transaction = false as const;
 
 	async up(context: MigrationContext) {
 		await pruneExecutionsData(context);

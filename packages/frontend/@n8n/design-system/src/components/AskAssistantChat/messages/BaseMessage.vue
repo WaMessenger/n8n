@@ -31,7 +31,7 @@ function onRate(rating: RatingFeedback) {
 		<slot></slot>
 		<MessageRating
 			v-if="message.showRating && !isUserMessage"
-			:minimal="message.ratingStyle === 'minimal'"
+			:style="message.ratingStyle"
 			:show-feedback="message.showFeedback"
 			@feedback="onRate"
 		/>

@@ -20,7 +20,6 @@ export * from './expression';
 export * from './expressions/expression-helpers';
 export * from './from-ai-parse-utils';
 export * from './node-helpers';
-export * from './node-validation';
 export * from './tool-helpers';
 export * from './node-reference-parser-utils';
 export * from './metadata-utils';
@@ -34,7 +33,6 @@ export * from './type-validation';
 export * from './result';
 export * from './schemas';
 export * from './run-execution-data/run-execution-data';
-export { WorkflowExpression } from './workflow-expression';
 export { LoggerProxy, NodeHelpers, ObservableObject, TelemetryHelpers };
 export {
 	isObjectEmpty,
@@ -57,7 +55,6 @@ export {
 	isCommunityPackageName,
 	dedupe,
 	sanitizeFilename,
-	generateSecureToken,
 } from './utils';
 export {
 	isINodeProperties,
@@ -89,7 +86,6 @@ export * from './node-parameters/node-parameter-value-type-guard';
 export * from './node-parameters/path-utils';
 export * from './evaluation-helpers';
 export * from './workflow-diff';
-export * from './workflow-environments-helper';
 
 export type {
 	DocMetadata,

@@ -9,7 +9,6 @@ import {
 } from '@n8n/api-types';
 import { In, WorkflowRepository, type User, type WorkflowEntity } from '@n8n/db';
 import { Service } from '@n8n/di';
-import { Scope } from '@n8n/permissions';
 import {
 	CHAT_TRIGGER_NODE_TYPE,
 	type INodeCredentials,
@@ -17,15 +16,16 @@ import {
 	type IWorkflowExecuteAdditionalData,
 } from 'n8n-workflow';
 
+import { ChatHubAgentService } from './chat-hub-agent.service';
+import { ChatHubWorkflowService } from './chat-hub-workflow.service';
+import { getModelMetadata, PROVIDER_NODE_TYPE_MAP } from './chat-hub.constants';
+import { chatTriggerParamsShape } from './chat-hub.types';
+
 import { CredentialsFinderService } from '@/credentials/credentials-finder.service';
 import { DynamicNodeParametersService } from '@/services/dynamic-node-parameters.service';
 import { getBase } from '@/workflow-execute-additional-data';
 import { WorkflowService } from '@/workflows/workflow.service';
-
-import { ChatHubAgentService } from './chat-hub-agent.service';
-import { ChatHubWorkflowService } from './chat-hub-workflow.service';
-import { getModelMetadata, PROVIDER_NODE_TYPE_MAP } from './chat-hub.constants';
-import { chatTriggerParamsShape, type ChatTriggerParams } from './chat-hub.types';
+import { Scope } from '@n8n/permissions';
 
 @Service()
 export class ChatHubModelsService {
@@ -40,7 +40,7 @@ export class ChatHubModelsService {
 
 	async getModels(
 		user: User,
-		credentialIds: Partial<Record<ChatHubProvider, string | null>>,
+		credentialIds: Record<ChatHubLLMProvider, string | null>,
 	): Promise<ChatModelsResponse> {
 		const additionalData = await getBase({ userId: user.id });
 		const providers = chatHubProviderSchema.options;
@@ -782,16 +782,21 @@ export class ChatHubModelsService {
 			return null;
 		}
 
-		const { allowFileUploads, allowedFilesMimeTypes } =
-			this.chatHubWorkflowService.resolveWorkflowAttachmentPolicy(activeVersion.nodes ?? []);
+		const inputModalities = this.chatHubWorkflowService.parseInputModalities(
+			chatTriggerParams.options,
+		);
 
 		const agentName =
 			chatTriggerParams.agentName && chatTriggerParams.agentName.trim().length > 0
 				? chatTriggerParams.agentName
 				: name;
 
-		const suggestedPrompts = this.parseSuggestedPrompts(chatTriggerParams.suggestedPrompts);
-		const { groupName, groupIcon } = this.resolveOwnerProject(shared);
+		// Find the owner's project (home project)
+		const ownerSharedWorkflow = shared?.find((sw) => sw.role === 'workflow:owner');
+		const ownerProject = ownerSharedWorkflow?.project;
+
+		// Use null for personal projects so the frontend can display a localized label
+		const groupName = ownerProject?.type === 'personal' ? null : (ownerProject?.name ?? null);
 
 		return {
 			name: agentName,
@@ -804,8 +809,7 @@ export class ChatHubModelsService {
 			createdAt: activeVersion.createdAt ? activeVersion.createdAt.toISOString() : null,
 			updatedAt: activeVersion.updatedAt ? activeVersion.updatedAt.toISOString() : null,
 			metadata: {
-				allowFileUploads,
-				allowedFilesMimeTypes,
+				inputModalities,
 				capabilities: {
 					functionCalling: false,
 				},
@@ -813,27 +817,6 @@ export class ChatHubModelsService {
 				scopes,
 			},
 			groupName,
-			groupIcon,
-			...(suggestedPrompts.length > 0 ? { suggestedPrompts } : {}),
-		};
-	}
-
-	private parseSuggestedPrompts(
-		raw: ChatTriggerParams['suggestedPrompts'],
-	): NonNullable<ChatModelDto['suggestedPrompts']> {
-		return (
-			raw?.prompts
-				?.filter((p) => p.text.trim().length > 0)
-				.map((p) => ({ text: p.text, ...(p.icon ? { icon: p.icon } : {}) })) ?? []
-		);
-	}
-
-	private resolveOwnerProject(shared: WorkflowEntity['shared']) {
-		const ownerProject = shared?.find((sw) => sw.role === 'workflow:owner')?.project;
-
-		return {
-			// Use null for personal projects so the frontend can display a localized label
-			groupName: ownerProject?.type === 'personal' ? null : (ownerProject?.name ?? null),
 			groupIcon: ownerProject?.icon ?? null,
 		};
 	}

@@ -1,16 +1,15 @@
 import WorkflowDetails from '@/app/components/MainHeader/WorkflowDetails.vue';
 import { createComponentRenderer } from '@/__tests__/render';
 import { type MockedStore, mockedStore } from '@/__tests__/utils';
-import { createTestWorkflow } from '@/__tests__/mocks';
-import type { IWorkflowDb } from '@/Interface';
 import {
 	EnterpriseEditionFeature,
 	MODAL_CONFIRM,
 	VIEWS,
 	WORKFLOW_SHARE_MODAL_KEY,
 } from '@/app/constants';
+import { PROJECT_MOVE_RESOURCE_MODAL } from '@/features/collaboration/projects/projects.constants';
+import type { IWorkflowDb } from '@/Interface';
 import { STORES } from '@n8n/stores';
-import { setActivePinia } from 'pinia';
 import { createTestingPinia } from '@pinia/testing';
 import userEvent from '@testing-library/user-event';
 import { useUIStore } from '@/app/stores/ui.store';
@@ -18,18 +17,11 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMessage } from '@/app/composables/useMessage';
 import { useToast } from '@/app/composables/useToast';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import { useCollaborationStore } from '@/features/collaboration/collaboration/collaboration.store';
 import { useSourceControlStore } from '@/features/integrations/sourceControl.ee/sourceControl.store';
 import type { SourceControlPreferences } from '@/features/integrations/sourceControl.ee/sourceControl.types';
 import type { Project } from '@/features/collaboration/projects/projects.types';
-import { shallowRef, computed } from 'vue';
-import { WorkflowDocumentStoreKey, WorkflowIdKey } from '@/app/constants/injectionKeys';
-import {
-	useWorkflowDocumentStore,
-	createWorkflowDocumentId,
-} from '@/app/stores/workflowDocument.store';
 
 vi.mock('vue-router', async (importOriginal) => ({
 	// eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -117,18 +109,9 @@ const initialState = {
 	},
 };
 
-const pinia = createTestingPinia({ initialState });
-const workflowDocumentStoreRef = shallowRef<ReturnType<typeof useWorkflowDocumentStore> | null>(
-	null,
-);
-
 const renderComponent = createComponentRenderer(WorkflowDetails, {
-	pinia,
+	pinia: createTestingPinia({ initialState }),
 	global: {
-		provide: {
-			[WorkflowDocumentStoreKey as symbol]: workflowDocumentStoreRef,
-			[WorkflowIdKey as unknown as string]: computed(() => '1'),
-		},
 		stubs: {
 			RouterLink: true,
 			FolderBreadcrumbs: {
@@ -147,7 +130,6 @@ const renderComponent = createComponentRenderer(WorkflowDetails, {
 
 let uiStore: ReturnType<typeof useUIStore>;
 let workflowsStore: MockedStore<typeof useWorkflowsStore>;
-let workflowsListStore: MockedStore<typeof useWorkflowsListStore>;
 let projectsStore: MockedStore<typeof useProjectsStore>;
 let collaborationStore: MockedStore<typeof useCollaborationStore>;
 let sourceControlStore: MockedStore<typeof useSourceControlStore>;
@@ -155,7 +137,7 @@ let message: ReturnType<typeof useMessage>;
 let toast: ReturnType<typeof useToast>;
 let router: ReturnType<typeof useRouter>;
 
-const workflow = createTestWorkflow({
+const workflow = {
 	id: '1',
 	name: 'Test Workflow',
 	tags: ['1', '2'],
@@ -163,43 +145,24 @@ const workflow = createTestWorkflow({
 	isArchived: false,
 	scopes: [],
 	meta: {},
-});
-
-// Extract props with correct types for WorkflowDetails component
-const defaultProps = {
-	id: workflow.id,
-	tags: ['1', '2'] as readonly string[],
-	name: workflow.name,
-	isArchived: workflow.isArchived,
-	description: workflow.description,
 };
 
 describe('WorkflowDetails', () => {
 	beforeEach(() => {
-		const docPinia = createTestingPinia({ stubActions: false });
-		setActivePinia(docPinia);
-		const workflowDocumentStore = useWorkflowDocumentStore(createWorkflowDocumentId(workflow.id));
-		workflowDocumentStore.setActiveState({ activeVersionId: null, activeVersion: null });
-		workflowDocumentStore.setScopes(workflow.scopes ?? []);
-		workflowDocumentStoreRef.value = workflowDocumentStore;
-		setActivePinia(pinia);
-
 		uiStore = useUIStore();
 		workflowsStore = mockedStore(useWorkflowsStore);
-		workflowsListStore = mockedStore(useWorkflowsListStore);
 		projectsStore = mockedStore(useProjectsStore);
 		collaborationStore = mockedStore(useCollaborationStore);
 		sourceControlStore = mockedStore(useSourceControlStore);
 
+		// Set up default mocks
 		mockSaveCurrentWorkflow.mockClear();
 		mockSaveCurrentWorkflow.mockResolvedValue(true);
-		workflowsListStore.workflowsById = {
-			'1': workflow,
-			'123': workflow,
+		workflowsStore.workflowsById = {
+			'1': workflow as unknown as IWorkflowDb,
+			'123': workflow as unknown as IWorkflowDb,
 		};
 		workflowsStore.isWorkflowSaved = { '1': true, '123': true };
-		workflowsStore.workflowId = workflow.id;
-		workflowDocumentStoreRef.value?.setChecksum('test-checksum');
 		projectsStore.currentProject = null;
 		projectsStore.personalProject = { id: 'personal', name: 'Personal' } as Project;
 		collaborationStore.shouldBeReadOnly = false;
@@ -220,7 +183,7 @@ describe('WorkflowDetails', () => {
 		} as unknown as ReturnType<typeof useRoute>);
 		const { getByTestId, getByText } = renderComponent({
 			props: {
-				...defaultProps,
+				...workflow,
 			},
 		});
 
@@ -234,10 +197,9 @@ describe('WorkflowDetails', () => {
 	it('opens share modal on share button click', async () => {
 		const openModalSpy = vi.spyOn(uiStore, 'openModalWithData');
 
-		workflowDocumentStoreRef.value?.setScopes(['workflow:share']);
 		const { getByTestId } = renderComponent({
 			props: {
-				...defaultProps,
+				...workflow,
 			},
 		});
 
@@ -263,11 +225,11 @@ describe('WorkflowDetails', () => {
 		it('should not have workflow duplicate and import when branch is read-only', async () => {
 			sourceControlStore.preferences.branchReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:read']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:read'],
 				},
 			});
 
@@ -281,11 +243,11 @@ describe('WorkflowDetails', () => {
 		it('should not have workflow duplicate and import when collaboration is read-only', async () => {
 			collaborationStore.shouldBeReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:read']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:read'],
 				},
 			});
 
@@ -297,11 +259,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it('should have workflow duplicate and import options if permission update is true', async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:update', 'workflow:share']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:update'],
 				},
 			});
 
@@ -327,12 +289,12 @@ describe('WorkflowDetails', () => {
 					params: { name: 'test' },
 				} as unknown as ReturnType<typeof useRoute>);
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					id: 'new',
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -344,11 +306,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should have 'Archive' option on non archived workflow", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -362,11 +324,11 @@ describe('WorkflowDetails', () => {
 		it("should not have 'Archive' option on non archived workflow when branch is read-only", async () => {
 			sourceControlStore.preferences.branchReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -379,11 +341,11 @@ describe('WorkflowDetails', () => {
 		it("should not have 'Archive' option on non archived workflow when collaboration is read-only", async () => {
 			collaborationStore.shouldBeReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -394,11 +356,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should not have 'Archive' option on non archived workflow without permission", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:update']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:update'],
 				},
 			});
 
@@ -409,11 +371,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should have 'Unarchive' and 'Delete' options on archived workflow", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -428,11 +390,11 @@ describe('WorkflowDetails', () => {
 		it("should not have 'Unarchive' or 'Delete' options on archived workflow when branch is read-only", async () => {
 			sourceControlStore.preferences.branchReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -445,11 +407,11 @@ describe('WorkflowDetails', () => {
 		it("should not have 'Unarchive' or 'Delete' options on archived workflow when collaboration is read-only", async () => {
 			collaborationStore.shouldBeReadOnly = true;
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -460,11 +422,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should not have 'Unarchive' or 'Delete' options on archived workflow without permission", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:update']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:update'],
 				},
 			});
 
@@ -475,11 +437,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it('should not have edit actions on archived workflow even with update permission', async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:update', 'workflow:delete']);
 			const { getByTestId, queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:update', 'workflow:delete'],
 				},
 			});
 
@@ -490,11 +452,12 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should call onWorkflowMenuSelect on 'Archive' option click on nonactive workflow", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
+					active: false,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -507,7 +470,7 @@ describe('WorkflowDetails', () => {
 			expect(toast.showError).toHaveBeenCalledTimes(0);
 			expect(toast.showMessage).toHaveBeenCalledTimes(1);
 			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledTimes(1);
-			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(workflow.id, 'test-checksum');
+			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(workflow.id);
 			expect(router.push).toHaveBeenCalledTimes(1);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.WORKFLOWS,
@@ -525,21 +488,22 @@ describe('WorkflowDetails', () => {
 				},
 			};
 
-			workflowsListStore.getWorkflowById.mockReturnValue(teamWorkflow as IWorkflowDb);
+			workflowsStore.getWorkflowById = vi.fn().mockReturnValue(teamWorkflow);
 			workflowsStore.archiveWorkflow.mockResolvedValue(undefined);
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...teamWorkflow,
+					active: false,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
 			await userEvent.click(getByTestId('workflow-menu'));
 			await userEvent.click(getByTestId('workflow-menu-item-archive'));
 
-			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(teamWorkflow.id, 'test-checksum');
+			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(teamWorkflow.id);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.PROJECTS_WORKFLOWS,
 				params: { projectId: teamProjectId },
@@ -556,39 +520,34 @@ describe('WorkflowDetails', () => {
 				},
 			};
 
-			workflowsListStore.getWorkflowById.mockReturnValue(personalWorkflow as IWorkflowDb);
+			workflowsStore.getWorkflowById = vi.fn().mockReturnValue(personalWorkflow);
 			workflowsStore.archiveWorkflow.mockResolvedValue(undefined);
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...personalWorkflow,
+					active: false,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
 			await userEvent.click(getByTestId('workflow-menu'));
 			await userEvent.click(getByTestId('workflow-menu-item-archive'));
 
-			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(
-				personalWorkflow.id,
-				'test-checksum',
-			);
+			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(personalWorkflow.id);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.WORKFLOWS,
 			});
 		});
 
 		it("should confirm onWorkflowMenuSelect on 'Archive' option click on active workflow", async () => {
-			workflowDocumentStoreRef.value?.setActiveState({
-				activeVersionId: 'v1',
-				activeVersion: null,
-			});
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
+					active: true,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -601,20 +560,19 @@ describe('WorkflowDetails', () => {
 			expect(toast.showError).toHaveBeenCalledTimes(0);
 			expect(toast.showMessage).toHaveBeenCalledTimes(1);
 			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledTimes(1);
-			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(workflow.id, 'test-checksum');
+			expect(workflowsStore.archiveWorkflow).toHaveBeenCalledWith(workflow.id);
 			expect(router.push).toHaveBeenCalledTimes(1);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.WORKFLOWS,
 			});
-			expect(workflowDocumentStoreRef.value?.active).toBe(false);
 		});
 
 		it("should call onWorkflowMenuSelect on 'Unarchive' option click", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -628,11 +586,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it("should call onWorkflowMenuSelect on 'Delete' option click", async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -642,8 +600,8 @@ describe('WorkflowDetails', () => {
 			expect(message.confirm).toHaveBeenCalledTimes(1);
 			expect(toast.showError).toHaveBeenCalledTimes(0);
 			expect(toast.showMessage).toHaveBeenCalledTimes(1);
-			expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledTimes(1);
-			expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledWith(workflow.id);
+			expect(workflowsStore.deleteWorkflow).toHaveBeenCalledTimes(1);
+			expect(workflowsStore.deleteWorkflow).toHaveBeenCalledWith(workflow.id);
 			expect(router.push).toHaveBeenCalledTimes(1);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.WORKFLOWS,
@@ -662,21 +620,21 @@ describe('WorkflowDetails', () => {
 				},
 			};
 
-			workflowsListStore.getWorkflowById.mockReturnValue(teamWorkflow as IWorkflowDb);
-			workflowsListStore.deleteWorkflow.mockResolvedValue(undefined);
+			workflowsStore.getWorkflowById = vi.fn().mockReturnValue(teamWorkflow);
+			workflowsStore.deleteWorkflow.mockResolvedValue(undefined);
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...teamWorkflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
 			await userEvent.click(getByTestId('workflow-menu'));
 			await userEvent.click(getByTestId('workflow-menu-item-delete'));
 
-			expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledWith(teamWorkflow.id);
+			expect(workflowsStore.deleteWorkflow).toHaveBeenCalledWith(teamWorkflow.id);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.PROJECTS_WORKFLOWS,
 				params: { projectId: teamProjectId },
@@ -694,56 +652,200 @@ describe('WorkflowDetails', () => {
 				},
 			};
 
-			workflowsListStore.getWorkflowById.mockReturnValue(personalWorkflow as IWorkflowDb);
-			workflowsListStore.deleteWorkflow.mockResolvedValue(undefined);
+			workflowsStore.getWorkflowById = vi.fn().mockReturnValue(personalWorkflow);
+			workflowsStore.deleteWorkflow.mockResolvedValue(undefined);
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...personalWorkflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
 			await userEvent.click(getByTestId('workflow-menu'));
 			await userEvent.click(getByTestId('workflow-menu-item-delete'));
 
-			expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledWith(personalWorkflow.id);
+			expect(workflowsStore.deleteWorkflow).toHaveBeenCalledWith(personalWorkflow.id);
 			expect(router.push).toHaveBeenCalledWith({
 				name: VIEWS.WORKFLOWS,
 			});
 		});
 
 		it("should call onWorkflowMenuSelect on 'Change owner' option click", async () => {
-			const openMoveToFolderModalSpy = vi.spyOn(uiStore, 'openMoveToFolderModal');
+			const openModalSpy = vi.spyOn(uiStore, 'openModalWithData');
 
-			workflowsListStore.workflowsById = { [workflow.id]: workflow };
+			workflowsStore.workflowsById = { [workflow.id]: workflow as unknown as IWorkflowDb };
 
-			workflowDocumentStoreRef.value?.setScopes(['workflow:move']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
+					scopes: ['workflow:move'],
 				},
 			});
 
 			await userEvent.click(getByTestId('workflow-menu'));
 			await userEvent.click(getByTestId('workflow-menu-item-change-owner'));
 
-			expect(openMoveToFolderModalSpy).toHaveBeenCalledWith(
-				'workflow',
-				expect.objectContaining({ id: workflow.id }),
-				expect.anything(),
+			expect(openModalSpy).toHaveBeenCalledWith({
+				name: PROJECT_MOVE_RESOURCE_MODAL,
+				data: expect.objectContaining({ resource: expect.objectContaining({ id: workflow.id }) }),
+			});
+		});
+	});
+
+	describe('Toast notifications', () => {
+		it('should show personal toast when creating workflow without project context', async () => {
+			vi.mocked(useRoute).mockReturnValueOnce({
+				meta: {
+					nodeView: true,
+				},
+				query: { new: 'true' },
+				params: { name: 'test' },
+			} as unknown as ReturnType<typeof useRoute>);
+
+			projectsStore.currentProject = null;
+
+			const { getByTestId } = renderComponent({
+				props: {
+					...workflow,
+					id: 'new',
+				},
+			});
+
+			// Edit workflow name to trigger autosave
+			const nameInput = getByTestId('workflow-name-input');
+			await userEvent.type(nameInput, 'Updated');
+			await userEvent.keyboard('{Enter}');
+
+			expect(mockSaveCurrentWorkflow).toHaveBeenCalled();
+			expect(toast.showMessage).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: 'success',
+					title: 'Workflow successfully created inside your personal space',
+				}),
 			);
+		});
+
+		it('should show project toast when creating workflow in non-personal project', async () => {
+			vi.mocked(useRoute).mockReturnValueOnce({
+				meta: {
+					nodeView: true,
+				},
+				query: { new: 'true' },
+				params: { name: 'test' },
+			} as unknown as ReturnType<typeof useRoute>);
+
+			projectsStore.currentProject = {
+				id: 'project-1',
+				name: 'Test Project',
+				type: 'team',
+				icon: null,
+				createdAt: '2023-01-01',
+				updatedAt: '2023-01-01',
+				relations: [],
+				scopes: [],
+			};
+
+			const { getByTestId } = renderComponent({
+				props: {
+					...workflow,
+					id: 'new',
+				},
+			});
+
+			// Edit workflow name to trigger autosave
+			const nameInput = getByTestId('workflow-name-input');
+			await userEvent.type(nameInput, 'Updated');
+			await userEvent.keyboard('{Enter}');
+
+			expect(mockSaveCurrentWorkflow).toHaveBeenCalled();
+			expect(toast.showMessage).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: 'success',
+					title: 'Workflow successfully created in Test Project',
+					message: 'All members from Test Project will have access to this workflow.',
+				}),
+			);
+		});
+
+		it('should show folder toast when creating workflow in folder context', async () => {
+			vi.mocked(useRoute).mockReturnValueOnce({
+				meta: {
+					nodeView: true,
+				},
+				query: { new: 'true' },
+				params: { name: 'test' },
+			} as unknown as ReturnType<typeof useRoute>);
+
+			projectsStore.currentProject = {
+				id: 'project-1',
+				name: 'Test Project',
+				type: 'team',
+				icon: null,
+				createdAt: '2023-01-01',
+				updatedAt: '2023-01-01',
+				relations: [],
+				scopes: [],
+			};
+
+			const { getByTestId } = renderComponent({
+				props: {
+					...workflow,
+					id: 'new',
+					currentFolder: { id: 'folder-1', name: 'Test Folder' },
+				},
+			});
+
+			// Edit workflow name to trigger autosave
+			const nameInput = getByTestId('workflow-name-input');
+			await userEvent.type(nameInput, 'Updated');
+			await userEvent.keyboard('{Enter}');
+
+			expect(mockSaveCurrentWorkflow).toHaveBeenCalled();
+			expect(toast.showMessage).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: 'success',
+					title: 'Workflow successfully created in "Test Project", within "Test Folder"',
+					message: 'All members from Test Project will have access to this workflow.',
+				}),
+			);
+		});
+
+		it('should not show toast when saving existing workflow', async () => {
+			vi.mocked(useRoute).mockReturnValueOnce({
+				meta: {
+					nodeView: true,
+				},
+				query: { parentFolderId: '1' },
+				params: { name: 'test' },
+			} as unknown as ReturnType<typeof useRoute>);
+
+			const { getByTestId } = renderComponent({
+				props: {
+					...workflow,
+					id: '123',
+					scopes: ['workflow:update'],
+				},
+			});
+
+			// Edit workflow name to trigger autosave
+			const nameInput = getByTestId('workflow-name-input');
+			await userEvent.type(nameInput, 'Updated');
+			await userEvent.keyboard('{Enter}');
+
+			expect(mockSaveCurrentWorkflow).toHaveBeenCalled();
+			expect(toast.showMessage).not.toHaveBeenCalled();
 		});
 	});
 
 	describe('Archived badge', () => {
 		it('should show badge on archived workflow', async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { getByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: true,
+					scopes: ['workflow:delete'],
 				},
 			});
 
@@ -751,11 +853,11 @@ describe('WorkflowDetails', () => {
 		});
 
 		it('should not show badge on non archived workflow', async () => {
-			workflowDocumentStoreRef.value?.setScopes(['workflow:delete']);
 			const { queryByTestId } = renderComponent({
 				props: {
-					...defaultProps,
+					...workflow,
 					isArchived: false,
+					scopes: ['workflow:delete'],
 				},
 			});
 

@@ -1,30 +1,32 @@
 import { useFoldersStore } from '../folders.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
-import type { ResourceParentFolder } from '../folders.types';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 
 export function useParentFolder() {
 	const foldersStore = useFoldersStore();
 	const projectsStore = useProjectsStore();
+	const workflowsStore = useWorkflowsStore();
 
-	// Fetches parent folder data from cache or API.
+	// This loads user's home project and parent folder data if they are not already loaded.
 	// This happens when user lands straight on the new workflow page and we have nothing in the store.
-	const fetchParentFolder = async (folderId?: string): Promise<ResourceParentFolder | null> => {
-		if (!folderId) return null;
+	const fetchAndSetParentFolder = async (folderId?: string) => {
+		if (!folderId) return;
 
-		let folder = foldersStore.getCachedFolder(folderId);
-		if (!folder && projectsStore.currentProjectId) {
+		let parentFolder = foldersStore.getCachedFolder(folderId);
+		if (!parentFolder && projectsStore.currentProjectId) {
 			await foldersStore.getFolderPath(projectsStore.currentProjectId, folderId);
-			folder = foldersStore.getCachedFolder(folderId);
+			parentFolder = foldersStore.getCachedFolder(folderId);
 		}
 
-		if (!folder) return null;
+		if (parentFolder) {
+			workflowsStore.setParentFolder({
+				...parentFolder,
+				parentFolderId: parentFolder.parentFolder ?? null,
+			});
+		}
 
-		return {
-			id: folder.id,
-			name: folder.name,
-			parentFolderId: folder.parentFolder ?? null,
-		};
+		return parentFolder ?? null;
 	};
 
-	return { fetchParentFolder };
+	return { fetchAndSetParentFolder };
 }

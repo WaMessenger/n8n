@@ -83,11 +83,10 @@ export function processAirtableError(error: NodeApiError, id?: string, itemIndex
 	return error;
 }
 
-export function legacyFlattenOutput(record: IDataObject, nodeVersion: number): IDataObject {
-	if (nodeVersion >= 2.2) return record;
+export const flattenOutput = (record: IDataObject) => {
 	const { fields, ...rest } = record;
 	return {
 		...rest,
 		...(fields as IDataObject),
 	};
-}
+};

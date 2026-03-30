@@ -426,9 +426,8 @@ onMounted(() => {
 							placement="top"
 						>
 							<N8nButton
-								variant="subtle"
-								size="small"
 								data-test-id="variable-row-edit-button"
+								type="tertiary"
 								class="mr-xs"
 								:disabled="!(globalPermissions.update ?? projectPermissions.update)"
 								@click="openEditVariableModal(data)"
@@ -444,9 +443,8 @@ onMounted(() => {
 							placement="top"
 						>
 							<N8nButton
-								variant="subtle"
-								size="small"
 								data-test-id="variable-row-delete-button"
+								type="tertiary"
 								:disabled="!(globalPermissions.delete ?? projectPermissions.delete)"
 								@click="handleDeleteVariable(data)"
 							>
@@ -481,8 +479,6 @@ onMounted(() => {
 	padding: 2px;
 }
 .action-buttons {
-	display: flex;
-	justify-content: end;
 	opacity: 0;
 	transition: opacity 0.2s ease;
 }

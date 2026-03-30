@@ -19,9 +19,6 @@ import { useTelemetry } from '@/app/composables/useTelemetry';
 import { CREDENTIAL_ONLY_NODE_PREFIX, WORKFLOW_SETTINGS_MODAL_KEY } from '@/app/constants';
 import { ndvEventBus } from '@/features/ndv/shared/ndv.eventBus';
 import { useCredentialsStore } from '../credentials.store';
-import { useQuickConnect } from '../quickConnect/composables/useQuickConnect';
-import { useCredentialOAuth } from '../composables/useCredentialOAuth';
-import QuickConnectButton from '../quickConnect/components/QuickConnectButton.vue';
 import { useNDVStore } from '@/features/ndv/shared/ndv.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useUIStore } from '@/app/stores/ui.store';
@@ -29,7 +26,6 @@ import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import { assert } from '@n8n/utils/assert';
 import {
-	getAppNameFromCredType,
 	getAuthTypeForNodeCredential,
 	getNodeCredentialForSelectedAuthType,
 	updateNodeAuthType,
@@ -37,11 +33,10 @@ import {
 import { isEmpty } from '@/app/utils/typesUtils';
 import { getResourcePermissions } from '@n8n/permissions';
 import { useNodeCredentialOptions } from '../composables/useNodeCredentialOptions';
-import { useDynamicCredentials } from '@/features/resolvers/composables/useDynamicCredentials';
+import { useEnvFeatureFlag } from '@/features/shared/envFeatureFlag/useEnvFeatureFlag';
 
 import {
 	N8nBadge,
-	N8nButton,
 	N8nIcon,
 	N8nInput,
 	N8nInputLabel,
@@ -52,14 +47,13 @@ import {
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
+import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 type Props = {
 	node: INodeUi;
 	overrideCredType?: NodeParameterValueType;
 	readonly?: boolean;
 	showAll?: boolean;
 	hideIssues?: boolean;
-	skipAutoSelect?: boolean;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -67,7 +61,6 @@ const props = withDefaults(defineProps<Props>(), {
 	overrideCredType: '',
 	showAll: false,
 	hideIssues: false,
-	skipAutoSelect: false,
 });
 
 const emit = defineEmits<{
@@ -86,17 +79,8 @@ const ndvStore = useNDVStore();
 const uiStore = useUIStore();
 const workflowsStore = useWorkflowsStore();
 const projectsStore = useProjectsStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
-const { isEnabled: isDynamicCredentialsEnabled } = useDynamicCredentials();
-
-// Quick connect
-const {
-	loading: quickConnectLoading,
-	getQuickConnectOption,
-	connect,
-	cancelConnect,
-} = useQuickConnect();
-const { hasManagedOAuthCredentials } = useCredentialOAuth();
+const workflowState = injectWorkflowState();
+const { check: checkEnvFeatureFlag } = useEnvFeatureFlag();
 
 const canCreateCredentials = computed(
 	() =>
@@ -129,7 +113,6 @@ const {
 	node,
 	nodeType,
 	computed(() => props.overrideCredType),
-	() => props.showAll,
 );
 
 const credentialTypeNames = computed(() => {
@@ -147,8 +130,12 @@ const selected = computed<Record<string, INodeCredentialsDetails>>(
 	() => props.node.credentials ?? {},
 );
 
+const isDynamicCredentialsEnabled = computed(() =>
+	checkEnvFeatureFlag.value('DYNAMIC_CREDENTIALS'),
+);
+
 const hasWorkflowResolver = computed(() => {
-	return !!workflowDocumentStore?.value?.settings?.credentialResolverId;
+	return !!workflowsStore.workflowSettings?.credentialResolverId;
 });
 
 function isCredentialResolvable(credentialType: string): boolean {
@@ -180,6 +167,7 @@ watch(
 		if (isActive && nodeType.value && listeningForAuthChange.value) {
 			if (mainNodeAuthField.value && oldValue && newValue) {
 				const newAuth = newValue[mainNodeAuthField.value.name];
+
 				if (newAuth) {
 					const authType =
 						typeof newAuth === 'object' ? JSON.stringify(newAuth) : newAuth.toString();
@@ -198,7 +186,6 @@ watch(
 watch(
 	credentialTypesNodeDescriptionDisplayed,
 	(types) => {
-		if (props.skipAutoSelect) return;
 		if (types.length === 0 || !isEmpty(selected.value)) return;
 
 		const allOptions = types.map((type) => type.options).flat();
@@ -211,12 +198,7 @@ watch(
 			allOptions[0],
 		);
 
-		onCredentialSelected(
-			mostRecentCredential.type,
-			mostRecentCredential.id,
-			false, // showAuthOptions
-			false, // isUserAction
-		);
+		onCredentialSelected(mostRecentCredential.type, mostRecentCredential.id);
 	},
 	{ immediate: true },
 );
@@ -233,17 +215,6 @@ onMounted(() => {
 			if (!listeningForActions.includes(name)) {
 				return;
 			}
-
-			if (name === 'createNewCredential') {
-				// If store update is skipped, it means the credential creation is part of an OAuth flow
-				// the store will be updated on OAuth success, so we can ignore this action here
-				const options = args[3];
-
-				if (options?.skipStoreUpdate) {
-					return;
-				}
-			}
-
 			const current = selected.value[credentialType];
 			let credentialsOfType: ICredentialsResponse[] = [];
 			if (props.showAll) {
@@ -293,7 +264,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	ndvEventBus.off('credential.createNew', onCreateAndAssignNewCredential);
-	cancelConnect();
 });
 
 function getSelectedId(type: INodeCredentialDescription) {
@@ -338,7 +308,6 @@ function createNewCredential(
 	credentialType: string,
 	listenForAuthChange: boolean = false,
 	showAuthOptions = false,
-	forceManualMode = false,
 ) {
 	if (listenForAuthChange) {
 		// If new credential dialog is open, start listening for auth type change which should happen in the modal
@@ -347,7 +316,7 @@ function createNewCredential(
 		subscribedToCredentialType.value = credentialType;
 	}
 
-	uiStore.openNewCredential(credentialType, showAuthOptions, forceManualMode);
+	uiStore.openNewCredential(credentialType, showAuthOptions);
 	telemetry.track('User opened Credential modal', {
 		credential_type: credentialType,
 		source: 'node',
@@ -370,7 +339,6 @@ function onCredentialSelected(
 	credentialType: string,
 	credentialId: string | null | undefined,
 	showAuthOptions = false,
-	isUserAction = true,
 ) {
 	if (!credentialId) {
 		createNewCredential(credentialType, false, showAuthOptions);
@@ -420,24 +388,21 @@ function onCredentialSelected(
 	}
 
 	// Auto-assign credential to other matching nodes
-	// Skip auto-assign for automatic/system actions (e.g., auto-selecting on mount)
-	if (isUserAction) {
-		const updatedNodesCount = workflowsStore.assignCredentialToMatchingNodes({
-			credentials: newSelectedCredentials,
-			type: selectedCredentialsType,
-			currentNodeName: props.node.name,
-		});
+	const updatedNodesCount = workflowsStore.assignCredentialToMatchingNodes({
+		credentials: newSelectedCredentials,
+		type: selectedCredentialsType,
+		currentNodeName: props.node.name,
+	});
 
-		if (updatedNodesCount > 0) {
-			nodeHelpers.updateNodesCredentialsIssues();
-			toast.showMessage({
-				title: i18n.baseText('nodeCredentials.showMessage.title'),
-				message: i18n.baseText('nodeCredentials.autoAssigned.message', {
-					interpolate: { count: String(updatedNodesCount) },
-				}),
-				type: 'success',
-			});
-		}
+	if (updatedNodesCount > 0) {
+		nodeHelpers.updateNodesCredentialsIssues();
+		toast.showMessage({
+			title: i18n.baseText('nodeCredentials.showMessage.title'),
+			message: i18n.baseText('nodeCredentials.autoAssigned.message', {
+				interpolate: { count: String(updatedNodesCount) },
+			}),
+			type: 'success',
+		});
 	}
 
 	// If credential is selected from mixed credential dropdown, update node's auth filed based on selected credential
@@ -447,7 +412,7 @@ function onCredentialSelected(
 		);
 		const authOption = getAuthTypeForNodeCredential(nodeType.value, nodeCredentialDescription);
 		if (authOption) {
-			updateNodeAuthType(workflowsStore.workflowId, props.node, authOption.value);
+			updateNodeAuthType(workflowState, props.node, authOption.value);
 			const parameterData = {
 				name: `parameters.${mainNodeAuthField.value.name}`,
 				value: authOption.value,
@@ -517,7 +482,7 @@ function getCredentialsFieldLabel(credentialType: INodeCredentialDescription): s
 			interpolate: { credentialType: credentialTypeName },
 		});
 	}
-	return i18n.baseText('nodeCredentials.credentialsLabelShort');
+	return i18n.baseText('nodeCredentials.credentialsLabel');
 }
 
 function setFilter(newFilter = '') {
@@ -532,49 +497,6 @@ async function onClickCreateCredential(type: ICredentialType | INodeCredentialDe
 	selectRefs.value.forEach((select) => select.blur());
 	await nextTick();
 	createNewCredential(type.name, true, showMixedCredentials(type));
-}
-
-function getServiceName(credentialTypeName: string): string {
-	const displayName = credentialTypeNames.value[credentialTypeName] ?? credentialTypeName;
-	return getAppNameFromCredType(displayName);
-}
-
-const quickConnectCredentialType = computed(() => {
-	return credentialTypesNodeDescriptions.value.find(
-		(t) => !!getQuickConnectOption(t.name, props.node.type) || hasManagedOAuthCredentials(t.name),
-	)?.name;
-});
-
-function showQuickConnectEmptyState(type: INodeCredentialDescription): boolean {
-	return !isCredentialExisting(type) && !!quickConnectCredentialType.value;
-}
-
-function showStandardEmptyState(type: INodeCredentialDescription): boolean {
-	return !isCredentialExisting(type) && !quickConnectCredentialType.value;
-}
-
-async function onQuickConnectSignIn(credentialTypeName: string) {
-	subscribedToCredentialType.value = credentialTypeName;
-	const serviceName = getServiceName(credentialTypeName);
-
-	try {
-		const credential = await connect({
-			credentialTypeName,
-			nodeType: props.node.type,
-			source: 'node_type',
-			serviceName,
-		});
-
-		if (credential) {
-			onCredentialSelected(credentialTypeName, credential.id);
-			toast.showMessage({
-				title: i18n.baseText('nodeCredentials.quickConnect.credential.created.success'),
-				type: 'success',
-			});
-		}
-	} catch (error) {
-		toast.showError(error, i18n.baseText('nodeCredentials.quickConnect.credential.created.error'));
-	}
 }
 </script>
 
@@ -591,9 +513,6 @@ async function onQuickConnectSignIn(credentialTypeName: string) {
 				color="text-dark"
 				data-test-id="credentials-label"
 			>
-				<template v-if="$slots['label-postfix']" #options>
-					<slot name="label-postfix" />
-				</template>
 				<div v-if="readonly">
 					<N8nInput
 						:model-value="getSelectedName(type.name)"
@@ -601,58 +520,6 @@ async function onQuickConnectSignIn(credentialTypeName: string) {
 						size="small"
 						data-test-id="node-credentials-select"
 					/>
-				</div>
-				<div
-					v-else-if="
-						options.length === 0 && showQuickConnectEmptyState(type) && quickConnectCredentialType
-					"
-					:class="[$style.quickConnectContainer]"
-					data-test-id="quick-connect-empty-state"
-				>
-					<QuickConnectButton
-						size="small"
-						:disabled="quickConnectLoading"
-						:credential-type-name="quickConnectCredentialType"
-						:service-name="getServiceName(quickConnectCredentialType)"
-						@click="onQuickConnectSignIn(quickConnectCredentialType)"
-					/>
-					<span :class="$style.setupManuallyContainer">
-						<N8nText size="small" :class="$style.setupManuallyOr">
-							{{ i18n.baseText('nodeCredentials.quickConnect.or') }}
-						</N8nText>
-						<N8nLink
-							:class="$style.setupManuallyLink"
-							theme="secondary"
-							underline
-							size="small"
-							data-test-id="setup-manually-link"
-							@click="createNewCredential(type.name, true, showMixedCredentials(type), true)"
-						>
-							{{ i18n.baseText('nodeCredentials.quickConnect.setupManually') }}
-						</N8nLink>
-					</span>
-				</div>
-
-				<div
-					v-else-if="showStandardEmptyState(type)"
-					:class="$style.standardEmptyContainer"
-					data-test-id="node-credentials-empty-state"
-				>
-					<N8nSelect
-						:class="$style.emptySelect"
-						size="small"
-						disabled
-						:placeholder="i18n.baseText('nodeCredentials.emptyState.noCredentials')"
-					/>
-					<N8nButton
-						v-if="canCreateCredentials"
-						variant="subtle"
-						size="small"
-						data-test-id="setup-credential-button"
-						@click="createNewCredential(type.name, true, showMixedCredentials(type))"
-					>
-						{{ i18n.baseText('nodeCredentials.emptyState.setupCredential') }}
-					</N8nButton>
 				</div>
 				<div
 					v-else
@@ -821,11 +688,6 @@ async function onQuickConnectSignIn(credentialTypeName: string) {
 	color: var(--color--text);
 	margin-left: var(--spacing--3xs);
 	font-size: var(--font-size--sm);
-
-	&:hover,
-	&:focus {
-		color: var(--color--primary);
-	}
 }
 
 .input {
@@ -910,47 +772,5 @@ async function onQuickConnectSignIn(credentialTypeName: string) {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
-}
-
-.quickConnectContainer {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--spacing--2xs);
-	margin-top: var(--spacing--4xs);
-}
-
-.setupManuallyContainer {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--spacing--4xs);
-}
-
-.setupManuallyOr {
-	color: var(--color--text);
-}
-
-.setupManuallyLink {
-	--link--color--secondary: var(--color--text);
-
-	&:hover,
-	&:focus,
-	&:active {
-		:global(span) {
-			color: var(--color--text--shade-1);
-		}
-	}
-}
-
-.standardEmptyContainer {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing--xs);
-	margin-top: var(--spacing--4xs);
-}
-
-.emptySelect {
-	flex: 1;
 }
 </style>

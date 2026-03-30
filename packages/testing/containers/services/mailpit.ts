@@ -114,13 +114,11 @@ export const mailpit: Service<MailpitResult> = {
 		}
 	},
 
-	env(result: MailpitResult, external?: boolean): Record<string, string> {
+	env(): Record<string, string> {
 		return {
 			N8N_EMAIL_MODE: 'smtp',
-			N8N_SMTP_HOST: external ? result.container.getHost() : HOSTNAME,
-			N8N_SMTP_PORT: external
-				? String(result.container.getMappedPort(SMTP_PORT))
-				: String(SMTP_PORT),
+			N8N_SMTP_HOST: HOSTNAME,
+			N8N_SMTP_PORT: String(SMTP_PORT),
 			N8N_SMTP_SSL: 'false',
 			N8N_SMTP_SENDER: 'test@n8n.local',
 		};
@@ -130,16 +128,8 @@ export const mailpit: Service<MailpitResult> = {
 export class MailpitHelper {
 	private readonly apiBaseUrl: string;
 
-	/** SMTP host that n8n should use to send email (internal hostname in container mode, localhost in local mode) */
-	readonly smtpHost: string;
-
-	/** SMTP port that n8n should use to send email (1025 in container mode, mapped port in local mode) */
-	readonly smtpPort: number;
-
-	constructor(apiBaseUrl: string, smtpHost = HOSTNAME, smtpPort = SMTP_PORT) {
+	constructor(apiBaseUrl: string) {
 		this.apiBaseUrl = apiBaseUrl;
-		this.smtpHost = smtpHost;
-		this.smtpPort = smtpPort;
 	}
 
 	async clear(): Promise<void> {

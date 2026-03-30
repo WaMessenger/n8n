@@ -56,7 +56,7 @@ export class JsTaskRunnerProcess extends TaskRunnerProcessBase {
 		const envVars: Record<string, string | undefined> = {
 			// system environment
 			PATH: process.env.PATH,
-			HOME: process.env.HOME ?? process.env.USERPROFILE,
+			HOME: process.env.HOME,
 			NODE_PATH: process.env.NODE_PATH,
 
 			// n8n

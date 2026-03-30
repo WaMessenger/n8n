@@ -10,7 +10,7 @@ import type {
 } from 'n8n-workflow';
 import { OpenAI as OpenAIClient } from 'openai';
 
-import { getConnectedTools, mergeCustomHeaders } from '@utils/helpers';
+import { getConnectedTools } from '@utils/helpers';
 import { getTracingConfig } from '@utils/tracing';
 
 import { formatToOpenAIAssistantTool } from './utils';
@@ -51,11 +51,6 @@ export class OpenAiAssistant implements INodeType {
 			{ type: NodeConnectionTypes.AiTool, displayName: 'Tools' },
 		],
 		outputs: [NodeConnectionTypes.Main],
-		builderHint: {
-			inputs: {
-				ai_tool: { required: false },
-			},
-		},
 		credentials: [
 			{
 				name: 'openAiApi',
@@ -347,8 +342,7 @@ export class OpenAiAssistant implements INodeType {
 					throw new NodeOperationError(this.getNode(), 'The ‘text‘ parameter is empty.');
 				}
 
-				const { openAiDefaultHeaders } = Container.get(AiConfig);
-				const defaultHeaders = mergeCustomHeaders(credentials, openAiDefaultHeaders ?? {});
+				const { openAiDefaultHeaders: defaultHeaders } = Container.get(AiConfig);
 
 				if (options.baseURL) {
 					checkDomainRestrictions(this, credentials, options.baseURL);

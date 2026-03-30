@@ -104,7 +104,7 @@ async function onSourceControlPull() {
 }
 
 onBeforeMount(async () => {
-	await usersStore.fetchUsers({ filter: { isPending: false }, take: 2 });
+	await usersStore.fetchUsers();
 	sourceControlEventBus.on('pull', onSourceControlPull);
 });
 

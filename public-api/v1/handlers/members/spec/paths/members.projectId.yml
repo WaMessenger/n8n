@@ -1,0 +1,46 @@
+get:
+  x-eov-operation-id: listMembers
+  x-eov-operation-handler: v1/handlers/members/members.handler
+  tags:
+    - Members
+  summary: List project members
+  description: Get all members of a project
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Project ID
+      example: VmwOO9HeTEj20kxM
+  responses:
+    '200':
+      description: Members retrieved successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              projectId:
+                type: string
+              members:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    email:
+                      type: string
+                    firstName:
+                      type: string
+                    lastName:
+                      type: string
+                    role:
+                      type: string
+              count:
+                type: number
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

@@ -7,8 +7,6 @@ jest.mock('../strapi-utils', () => ({
 
 const mockPaginatedRequest = paginatedRequest as jest.MockedFunction<typeof paginatedRequest>;
 
-const AI_SDK_VERSION = 1;
-
 describe('community-node-types-utils', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -18,10 +16,9 @@ describe('community-node-types-utils', () => {
 		it('should call paginatedRequest with correct URL for production', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodeTypes('production', {}, AI_SDK_VERSION);
+			await getCommunityNodeTypes('production');
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith('https://api.n8n.io/api/community-nodes', {
-				maxAiNodeSdkVersion: AI_SDK_VERSION,
 				pagination: {
 					page: 1,
 					pageSize: 25,
@@ -32,12 +29,11 @@ describe('community-node-types-utils', () => {
 		it('should call paginatedRequest with correct URL for staging', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodeTypes('staging', {}, AI_SDK_VERSION);
+			await getCommunityNodeTypes('staging');
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith(
 				'https://api-staging.n8n.io/api/community-nodes',
 				{
-					maxAiNodeSdkVersion: AI_SDK_VERSION,
 					pagination: {
 						page: 1,
 						pageSize: 25,
@@ -54,12 +50,11 @@ describe('community-node-types-utils', () => {
 				fields: ['name', 'version'],
 			};
 
-			await getCommunityNodeTypes('production', qs, AI_SDK_VERSION);
+			await getCommunityNodeTypes('production', qs);
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith('https://api.n8n.io/api/community-nodes', {
 				filters: { packageName: { $eq: 'test-package' } },
 				fields: ['name', 'version'],
-				maxAiNodeSdkVersion: AI_SDK_VERSION,
 				pagination: {
 					page: 1,
 					pageSize: 25,
@@ -74,7 +69,7 @@ describe('community-node-types-utils', () => {
 			];
 			mockPaginatedRequest.mockResolvedValue(mockData as any);
 
-			const result = await getCommunityNodeTypes('production', {}, AI_SDK_VERSION);
+			const result = await getCommunityNodeTypes('production');
 
 			expect(result).toEqual(mockData);
 		});
@@ -84,13 +79,12 @@ describe('community-node-types-utils', () => {
 		it('should call paginatedRequest with correct URL for production', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodesMetadata('production', AI_SDK_VERSION);
+			await getCommunityNodesMetadata('production');
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith(
 				'https://api.n8n.io/api/community-nodes',
 				{
 					fields: ['npmVersion', 'name', 'updatedAt'],
-					maxAiNodeSdkVersion: AI_SDK_VERSION,
 					pagination: {
 						page: 1,
 						pageSize: 500,
@@ -103,13 +97,12 @@ describe('community-node-types-utils', () => {
 		it('should call paginatedRequest with correct URL for staging', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodesMetadata('staging', AI_SDK_VERSION);
+			await getCommunityNodesMetadata('staging');
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith(
 				'https://api-staging.n8n.io/api/community-nodes',
 				{
 					fields: ['npmVersion', 'name', 'updatedAt'],
-					maxAiNodeSdkVersion: AI_SDK_VERSION,
 					pagination: {
 						page: 1,
 						pageSize: 500,
@@ -122,14 +115,14 @@ describe('community-node-types-utils', () => {
 		it('should use larger pageSize than getCommunityNodeTypes', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodesMetadata('production', AI_SDK_VERSION);
+			await getCommunityNodesMetadata('production');
 
 			const metadataCall = mockPaginatedRequest.mock.calls[0];
 			expect(metadataCall[1].pagination.pageSize).toBe(500);
 
 			mockPaginatedRequest.mockClear();
 
-			await getCommunityNodeTypes('production', {}, AI_SDK_VERSION);
+			await getCommunityNodeTypes('production');
 
 			const nodeTypesCall = mockPaginatedRequest.mock.calls[0];
 			expect(nodeTypesCall[1].pagination.pageSize).toBe(25);
@@ -138,7 +131,7 @@ describe('community-node-types-utils', () => {
 		it('should request only specific fields', async () => {
 			mockPaginatedRequest.mockResolvedValue([]);
 
-			await getCommunityNodesMetadata('production', AI_SDK_VERSION);
+			await getCommunityNodesMetadata('production');
 
 			expect(mockPaginatedRequest).toHaveBeenCalledWith(
 				expect.any(String),
@@ -156,7 +149,7 @@ describe('community-node-types-utils', () => {
 			];
 			mockPaginatedRequest.mockResolvedValue(mockMetadata as any);
 
-			const result = await getCommunityNodesMetadata('production', AI_SDK_VERSION);
+			const result = await getCommunityNodesMetadata('production');
 
 			expect(result).toEqual(mockMetadata);
 		});

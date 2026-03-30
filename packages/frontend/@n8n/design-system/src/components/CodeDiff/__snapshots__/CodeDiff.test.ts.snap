@@ -28,10 +28,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             const SIGNING_SECRET = $input.first().json.slack_secret_signature;
@@ -51,10 +49,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             const item = $('Webhook to call for Slack command').first();
@@ -74,10 +70,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             const SIGNING_SECRET = items[0].json.slack_secret_signature;
@@ -97,10 +91,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             const item = items[0];
@@ -120,9 +112,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="seperator diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
             ...
           </span>
@@ -141,10 +133,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             const crypto = require('crypto');
@@ -164,10 +154,8 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span />
         </div>
@@ -185,9 +173,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              const { binary: { data } } = item;
           </span>
@@ -206,9 +194,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              if (
           </span>
@@ -227,9 +215,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              const rawBody = Buffer.from(data.data, 'base64').toString()
           </span>
@@ -248,9 +236,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              
           </span>
@@ -269,9 +257,9 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              // compute the 
           </span>
@@ -283,14 +271,19 @@ exports[`CodeDiff > renders code diff correctly 1`] = `
       class="actions"
     >
       <n8n-button-stub
-        class=""
+        active="false"
+        block="false"
         data-test-id="replace-code-button"
         disabled="false"
+        element="button"
         icon="refresh-cw"
-        icononly="false"
+        label=""
         loading="false"
-        size="xsmall"
-        variant="solid"
+        outline="false"
+        size="mini"
+        square="false"
+        text="false"
+        type="primary"
       />
     </div>
   </div>
@@ -325,10 +318,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Way that can be told of is not the eternal Way;
@@ -348,10 +339,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The name that can be named is not the eternal name.
@@ -371,10 +360,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Named is the mother of all things.
@@ -394,10 +381,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The named is the mother of all things.
@@ -417,10 +402,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span />
         </div>
@@ -438,9 +421,9 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              The two are the same,
           </span>
@@ -459,9 +442,9 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              But after they are produced,
           </span>
@@ -480,9 +463,9 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              they have different names.
           </span>
@@ -501,10 +484,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             They both may be called deep and profound.
@@ -524,10 +505,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             Deeper and more profound,
@@ -547,10 +526,8 @@ exports[`CodeDiff > renders error state correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The door of all subtleties!
@@ -608,10 +585,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Way that can be told of is not the eternal Way;
@@ -631,10 +606,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The name that can be named is not the eternal name.
@@ -654,10 +627,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Named is the mother of all things.
@@ -677,10 +648,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The named is the mother of all things.
@@ -700,10 +669,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span />
         </div>
@@ -721,9 +688,9 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              The two are the same,
           </span>
@@ -742,9 +709,9 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              But after they are produced,
           </span>
@@ -763,9 +730,9 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              they have different names.
           </span>
@@ -784,10 +751,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             They both may be called deep and profound.
@@ -807,10 +772,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             Deeper and more profound,
@@ -830,10 +793,8 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The door of all subtleties!
@@ -847,14 +808,19 @@ exports[`CodeDiff > renders replaced code diff correctly 1`] = `
     >
       <div>
         <n8n-button-stub
-          class=""
+          active="false"
+          block="false"
           data-test-id="undo-replace-button"
           disabled="false"
+          element="button"
           icon="undo-2"
-          icononly="false"
+          label=""
           loading="false"
-          size="xsmall"
-          variant="subtle"
+          outline="false"
+          size="mini"
+          square="false"
+          text="false"
+          type="secondary"
         />
         <n8n-icon-stub
           class="ml-xs"
@@ -902,10 +868,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Way that can be told of is not the eternal Way;
@@ -925,10 +889,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The name that can be named is not the eternal name.
@@ -948,10 +910,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="del diffContent"
         >
-          <span
-            class="indicator"
-          >
-            -
+          <span>
+             - 
           </span>
           <span>
             The Named is the mother of all things.
@@ -971,10 +931,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The named is the mother of all things.
@@ -994,10 +952,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span />
         </div>
@@ -1015,9 +971,9 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              The two are the same,
           </span>
@@ -1036,9 +992,9 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              But after they are produced,
           </span>
@@ -1057,9 +1013,9 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="normal diffContent"
         >
-          <span
-            class="indicator"
-          />
+          <span>
+               
+          </span>
           <span>
              they have different names.
           </span>
@@ -1078,10 +1034,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             They both may be called deep and profound.
@@ -1101,10 +1055,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             Deeper and more profound,
@@ -1124,10 +1076,8 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
         <div
           class="add diffContent"
         >
-          <span
-            class="indicator"
-          >
-            +
+          <span>
+             + 
           </span>
           <span>
             The door of all subtleties!
@@ -1140,14 +1090,19 @@ exports[`CodeDiff > renders replacing code diff correctly 1`] = `
       class="actions"
     >
       <n8n-button-stub
-        class=""
+        active="false"
+        block="false"
         data-test-id="replace-code-button"
         disabled="false"
+        element="button"
         icon="refresh-cw"
-        icononly="false"
+        label=""
         loading="true"
-        size="xsmall"
-        variant="subtle"
+        outline="false"
+        size="mini"
+        square="false"
+        text="false"
+        type="secondary"
       />
     </div>
   </div>

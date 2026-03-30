@@ -1,6 +1,13 @@
 import type { InstanceType } from '@n8n/constants';
-import { generateNanoId } from '@n8n/utils';
+import { ALPHABET } from 'n8n-workflow';
+import { customAlphabet } from 'nanoid';
+
+const nanoid = customAlphabet(ALPHABET, 16);
+
+export function generateNanoId() {
+	return nanoid();
+}
 
 export function generateHostInstanceId(instanceType: InstanceType) {
-	return `${instanceType}-${generateNanoId()}`;
+	return `${instanceType}-${nanoid()}`;
 }

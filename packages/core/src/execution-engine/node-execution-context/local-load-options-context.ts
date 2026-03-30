@@ -22,7 +22,7 @@ export class LocalLoadOptionsContext implements ILocalLoadOptionsFunctions {
 
 	async getWorkflowNodeContext(
 		nodeType: string,
-		preferActiveVersion: boolean = false,
+		useActiveVersion: boolean = false,
 	): Promise<IWorkflowNodeContext | null> {
 		const { value: workflowId } = this.getCurrentNodeParameter(
 			'workflowId',
@@ -34,10 +34,12 @@ export class LocalLoadOptionsContext implements ILocalLoadOptionsFunctions {
 
 		const dbWorkflow = await this.workflowLoader.get(workflowId);
 
+		if (useActiveVersion && !dbWorkflow.activeVersion) {
+			throw new ApplicationError(`No active version found for workflow "${workflowId}"!`);
+		}
+
 		const selectedWorkflowNode = (
-			preferActiveVersion && dbWorkflow.activeVersion
-				? dbWorkflow.activeVersion.nodes
-				: dbWorkflow.nodes
+			useActiveVersion ? dbWorkflow.activeVersion!.nodes : dbWorkflow.nodes
 		).find((node) => node.type === nodeType);
 
 		if (selectedWorkflowNode) {

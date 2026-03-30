@@ -1,10 +1,4 @@
-import {
-	isApiKeyScope,
-	type ApiKeyScope,
-	type AuthPrincipal,
-	type GlobalRole,
-	type Scope,
-} from './types.ee';
+import { isApiKeyScope, type ApiKeyScope, type AuthPrincipal, type GlobalRole } from './types.ee';
 
 export const OWNER_API_KEY_SCOPES: ApiKeyScope[] = [
 	'user:read',
@@ -30,8 +24,6 @@ export const OWNER_API_KEY_SCOPES: ApiKeyScope[] = [
 	'tag:list',
 	'workflowTags:update',
 	'workflowTags:list',
-	'executionTags:update',
-	'executionTags:list',
 	'workflow:create',
 	'workflow:read',
 	'workflow:update',
@@ -43,23 +35,11 @@ export const OWNER_API_KEY_SCOPES: ApiKeyScope[] = [
 	'execution:delete',
 	'execution:read',
 	'execution:retry',
-	'execution:stop',
 	'execution:list',
 	'credential:create',
 	'credential:update',
 	'credential:move',
 	'credential:delete',
-	'credential:list',
-	'dataTable:create',
-	'dataTable:read',
-	'dataTable:update',
-	'dataTable:delete',
-	'dataTable:list',
-	'dataTableRow:create',
-	'dataTableRow:read',
-	'dataTableRow:update',
-	'dataTableRow:delete',
-	'dataTableRow:upsert',
 ];
 
 export const ADMIN_API_KEY_SCOPES: ApiKeyScope[] = OWNER_API_KEY_SCOPES;
@@ -71,8 +51,6 @@ export const MEMBER_API_KEY_SCOPES: ApiKeyScope[] = [
 	'tag:list',
 	'workflowTags:update',
 	'workflowTags:list',
-	'executionTags:update',
-	'executionTags:list',
 	'workflow:create',
 	'workflow:read',
 	'workflow:update',
@@ -84,22 +62,11 @@ export const MEMBER_API_KEY_SCOPES: ApiKeyScope[] = [
 	'execution:delete',
 	'execution:read',
 	'execution:retry',
-	'execution:stop',
 	'execution:list',
 	'credential:create',
 	'credential:update',
 	'credential:move',
 	'credential:delete',
-	'dataTable:create',
-	'dataTable:read',
-	'dataTable:update',
-	'dataTable:delete',
-	'dataTable:list',
-	'dataTableRow:create',
-	'dataTableRow:read',
-	'dataTableRow:update',
-	'dataTableRow:delete',
-	'dataTableRow:upsert',
 ];
 
 export const CHAT_USER_API_KEY_SCOPES: ApiKeyScope[] = [];
@@ -113,8 +80,6 @@ export const CHAT_USER_API_KEY_SCOPES: ApiKeyScope[] = [];
 export const API_KEY_SCOPES_FOR_IMPLICIT_PERSONAL_PROJECT: ApiKeyScope[] = [
 	'workflowTags:update',
 	'workflowTags:list',
-	'executionTags:update',
-	'executionTags:list',
 	'workflow:create',
 	'workflow:read',
 	'workflow:update',
@@ -126,22 +91,11 @@ export const API_KEY_SCOPES_FOR_IMPLICIT_PERSONAL_PROJECT: ApiKeyScope[] = [
 	'execution:delete',
 	'execution:read',
 	'execution:retry',
-	'execution:stop',
 	'execution:list',
 	'credential:create',
 	'credential:update',
 	'credential:move',
 	'credential:delete',
-	'dataTable:create',
-	'dataTable:read',
-	'dataTable:update',
-	'dataTable:delete',
-	'dataTable:list',
-	'dataTableRow:create',
-	'dataTableRow:read',
-	'dataTableRow:update',
-	'dataTableRow:delete',
-	'dataTableRow:upsert',
 ];
 
 const MAP_ROLE_SCOPES: Record<GlobalRole, ApiKeyScope[]> = {
@@ -158,7 +112,8 @@ export const getApiKeyScopesForRole = (user: AuthPrincipal) => {
 
 	return [
 		...new Set(
-			(user.role.scopes.map((scope) => scope.slug) as Array<Scope | ApiKeyScope>)
+			user.role.scopes
+				.map((scope) => scope.slug)
 				.concat(API_KEY_SCOPES_FOR_IMPLICIT_PERSONAL_PROJECT)
 				.filter(isApiKeyScope),
 		),

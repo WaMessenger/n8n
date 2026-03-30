@@ -18,7 +18,7 @@ import {
 	schemaTypeField,
 } from '@utils/descriptions';
 import { convertJsonSchemaToZod, generateSchemaFromExample } from '@utils/schemaParsing';
-import { getBatchingOptionFields } from '@n8n/ai-utilities';
+import { getBatchingOptionFields } from '@utils/sharedFields';
 
 import { SYSTEM_PROMPT_TEMPLATE } from './constants';
 import { makeZodSchemaFromAttributes } from './helpers';
@@ -62,11 +62,6 @@ export class InformationExtractor implements INodeType {
 			},
 		],
 		outputs: [NodeConnectionTypes.Main],
-		builderHint: {
-			inputs: {
-				ai_languageModel: { required: true },
-			},
-		},
 		properties: [
 			{
 				displayName: 'Text',

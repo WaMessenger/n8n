@@ -20,7 +20,7 @@ export class ChatHubPersonalAgentModal extends BaseModal {
 	}
 
 	getSystemPromptField() {
-		return this.root.getByPlaceholder(/Enter instructions/);
+		return this.root.getByPlaceholder(/Enter system prompt/);
 	}
 
 	getModelSelectorButton(): Locator {

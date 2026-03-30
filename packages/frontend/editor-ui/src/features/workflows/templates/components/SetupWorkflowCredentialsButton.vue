@@ -1,27 +1,24 @@
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from '@n8n/i18n';
 import { SETUP_CREDENTIALS_MODAL_KEY, TEMPLATE_SETUP_EXPERIENCE } from '@/app/constants';
-import { useUIStore } from '@/app/stores/ui.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
-import { useFocusPanelStore } from '@/app/stores/focusPanel.store';
+import { useUIStore } from '@/app/stores/ui.store';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { doesNodeHaveAllCredentialsFilled } from '@/app/utils/nodes/nodeTransforms';
 
 import { N8nButton } from '@n8n/design-system';
 import { usePostHog } from '@/app/stores/posthog.store';
+import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 import { useReadyToRunStore } from '@/features/workflows/readyToRun/stores/readyToRun.store';
-
 import { useRoute } from 'vue-router';
-import { useSetupPanelStore } from '@/features/setupPanel/setupPanel.store';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
 
+const workflowsStore = useWorkflowsStore();
 const readyToRunStore = useReadyToRunStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
+const workflowState = injectWorkflowState();
 const nodeTypesStore = useNodeTypesStore();
 const posthogStore = usePostHog();
 const uiStore = useUIStore();
-const focusPanelStore = useFocusPanelStore();
-const setupPanelStore = useSetupPanelStore();
 const i18n = useI18n();
 const route = useRoute();
 
@@ -30,7 +27,7 @@ const isTemplateImportRoute = computed(() => {
 });
 
 const isTemplateSetupCompleted = computed(() => {
-	return !!workflowDocumentStore?.value?.meta?.templateCredsSetupCompleted;
+	return !!workflowsStore.workflow?.meta?.templateCredsSetupCompleted;
 });
 
 const allCredentialsFilled = computed(() => {
@@ -38,12 +35,21 @@ const allCredentialsFilled = computed(() => {
 		return true;
 	}
 
-	const nodes = workflowDocumentStore?.value?.getNodes() ?? [];
+	const nodes = workflowsStore.getNodes();
 	if (!nodes.length) {
 		return true;
 	}
 
 	return nodes.every((node) => doesNodeHaveAllCredentialsFilled(nodeTypesStore, node));
+});
+
+const showButton = computed(() => {
+	const isCreatedFromTemplate = !!workflowsStore.workflow?.meta?.templateId;
+	if (!isCreatedFromTemplate || isTemplateSetupCompleted.value) {
+		return false;
+	}
+
+	return !allCredentialsFilled.value;
 });
 
 const isNewTemplatesSetupEnabled = computed(() => {
@@ -52,38 +58,9 @@ const isNewTemplatesSetupEnabled = computed(() => {
 	);
 });
 
-const isSetupPanelFeatureEnabled = computed(() => {
-	return setupPanelStore.isFeatureEnabled;
-});
-
-const showButton = computed(() => {
-	const isCreatedFromTemplate = !!workflowDocumentStore?.value?.meta?.templateId;
-	if (!isCreatedFromTemplate) {
-		return false;
-	}
-
-	if (isSetupPanelFeatureEnabled.value) {
-		return (workflowDocumentStore?.value?.getNodes() ?? []).length > 0;
-	}
-
-	if (isTemplateSetupCompleted.value) {
-		return false;
-	}
-
-	return !allCredentialsFilled.value;
-});
-
-const isButtonDisabled = computed(() => {
-	return (
-		isSetupPanelFeatureEnabled.value &&
-		focusPanelStore.focusPanelActive &&
-		focusPanelStore.selectedTab === 'setup'
-	);
-});
-
 const unsubscribe = watch(allCredentialsFilled, (newValue) => {
 	if (newValue) {
-		workflowDocumentStore?.value?.addToMeta({
+		workflowState.addToWorkflowMetadata({
 			templateCredsSetupCompleted: true,
 		});
 
@@ -91,33 +68,16 @@ const unsubscribe = watch(allCredentialsFilled, (newValue) => {
 	}
 });
 
-const openSetupPanel = () => {
-	focusPanelStore.setSelectedTab('setup');
-	focusPanelStore.openFocusPanel();
-};
-
 const openSetupModal = () => {
 	uiStore.openModal(SETUP_CREDENTIALS_MODAL_KEY);
-};
-
-const handleTemplateSetup = () => {
-	if (isSetupPanelFeatureEnabled.value) {
-		openSetupPanel();
-	} else {
-		openSetupModal();
-	}
 };
 
 onBeforeUnmount(() => {
 	uiStore.closeModal(SETUP_CREDENTIALS_MODAL_KEY);
 });
 
-onMounted(async () => {
-	// Wait for all reactive updates to settle before checking conditions
-	// This ensures meta.templateId is available after initialization
-	await nextTick();
-
-	const templateId = workflowDocumentStore?.value?.meta?.templateId;
+onMounted(() => {
+	const templateId = workflowsStore.workflow?.meta?.templateId;
 	const isReadyToRunWorkflow = readyToRunStore.isReadyToRunTemplateId(templateId);
 
 	if (
@@ -126,20 +86,19 @@ onMounted(async () => {
 		!isReadyToRunWorkflow &&
 		isTemplateImportRoute.value
 	) {
-		handleTemplateSetup();
+		openSetupModal();
 	}
 });
 </script>
 
 <template>
 	<N8nButton
-		variant="subtle"
 		v-if="showButton"
 		:label="i18n.baseText('nodeView.setupTemplate')"
-		:disabled="isButtonDisabled"
 		data-test-id="setup-credentials-button"
 		size="large"
 		icon="package-open"
-		@click="handleTemplateSetup()"
+		type="secondary"
+		@click="openSetupModal()"
 	/>
 </template>

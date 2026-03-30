@@ -3,8 +3,6 @@ import {
 	AddDataTableColumnDto,
 	CreateDataTableDto,
 	DeleteDataTableRowsDto,
-	DownloadDataTableCsvQueryDto,
-	ImportCsvToDataTableDto,
 	ListDataTableContentQueryDto,
 	ListDataTableQueryDto,
 	MoveDataTableColumnDto,
@@ -32,7 +30,6 @@ import { DataTableRowReturn } from 'n8n-workflow';
 import { ResponseError } from '@/errors/response-errors/abstract/response.error';
 import { BadRequestError } from '@/errors/response-errors/bad-request.error';
 import { ConflictError } from '@/errors/response-errors/conflict.error';
-import { ForbiddenError } from '@/errors/response-errors/forbidden.error';
 import { InternalServerError } from '@/errors/response-errors/internal-server.error';
 import { NotFoundError } from '@/errors/response-errors/not-found.error';
 
@@ -42,16 +39,13 @@ import { DataTableNameConflictError } from './errors/data-table-name-conflict.er
 import { DataTableNotFoundError } from './errors/data-table-not-found.error';
 import { DataTableSystemColumnNameConflictError } from './errors/data-table-system-column-name-conflict.error';
 import { DataTableValidationError } from './errors/data-table-validation.error';
-import { FileUploadError } from './errors/data-table-file-upload.error';
 import { ProjectService } from '@/services/project.service.ee';
-import { SourceControlPreferencesService } from '@/modules/source-control.ee/source-control-preferences.service.ee';
 
 @RestController('/projects/:projectId/data-tables')
 export class DataTableController {
 	constructor(
 		private readonly dataTableService: DataTableService,
 		private readonly projectService: ProjectService,
-		private readonly sourceControlPreferencesService: SourceControlPreferencesService,
 	) {}
 
 	private handleDataTableColumnOperationError(e: unknown): never {
@@ -72,15 +66,6 @@ export class DataTableController {
 			throw new InternalServerError(e.message, e);
 		}
 		throw e;
-	}
-
-	private checkInstanceWriteAccess(): void {
-		const preferences = this.sourceControlPreferencesService.getPreferences();
-		if (preferences.branchReadOnly) {
-			throw new ForbiddenError(
-				'Cannot modify data tables on a protected instance. This instance is in read-only mode.',
-			);
-		}
 	}
 
 	@Middleware()
@@ -106,7 +91,6 @@ export class DataTableController {
 		_res: Response,
 		@Body dto: CreateDataTableDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.createDataTable(req.params.projectId, dto);
 		} catch (e: unknown) {
@@ -114,10 +98,6 @@ export class DataTableController {
 				throw e;
 			} else if (e instanceof DataTableNameConflictError) {
 				throw new ConflictError(e.message);
-			} else if (e instanceof DataTableValidationError) {
-				throw new BadRequestError(e.message);
-			} else if (e instanceof FileUploadError) {
-				throw new BadRequestError(e.message);
 			} else {
 				throw new InternalServerError(e.message, e);
 			}
@@ -146,7 +126,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Body dto: UpdateDataTableDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.updateDataTable(dataTableId, req.params.projectId, dto);
 		} catch (e: unknown) {
@@ -169,7 +148,6 @@ export class DataTableController {
 		_res: Response,
 		@Param('dataTableId') dataTableId: string,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.deleteDataTable(dataTableId, req.params.projectId);
 		} catch (e: unknown) {
@@ -211,7 +189,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Body dto: AddDataTableColumnDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.addColumn(dataTableId, req.params.projectId, dto);
 		} catch (e: unknown) {
@@ -227,7 +204,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Param('columnId') columnId: string,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.deleteColumn(dataTableId, req.params.projectId, columnId);
 		} catch (e: unknown) {
@@ -244,7 +220,6 @@ export class DataTableController {
 		@Param('columnId') columnId: string,
 		@Body dto: MoveDataTableColumnDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.moveColumn(
 				dataTableId,
@@ -266,7 +241,6 @@ export class DataTableController {
 		@Param('columnId') columnId: string,
 		@Body dto: RenameDataTableColumnDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.renameColumn(
 				dataTableId,
@@ -309,7 +283,6 @@ export class DataTableController {
 	async downloadDataTableCsv(
 		req: AuthenticatedRequest<{ projectId: string; dataTableId: string }>,
 		_res: Response,
-		@Query query: DownloadDataTableCsvQueryDto,
 	) {
 		try {
 			const { projectId, dataTableId } = req.params;
@@ -318,7 +291,6 @@ export class DataTableController {
 			const { csvContent, dataTableName } = await this.dataTableService.generateDataTableCsv(
 				dataTableId,
 				projectId,
-				query.includeSystemColumns,
 			);
 
 			return {
@@ -353,7 +325,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Body dto: AddDataTableRowsDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.insertRows(
 				dataTableId,
@@ -374,36 +345,6 @@ export class DataTableController {
 		}
 	}
 
-	@Post('/:dataTableId/import-csv')
-	@ProjectScope('dataTable:writeRow')
-	async importCsvToDataTable(
-		req: AuthenticatedRequest<{ projectId: string }>,
-		_res: Response,
-		@Param('dataTableId') dataTableId: string,
-		@Body dto: ImportCsvToDataTableDto,
-	) {
-		this.checkInstanceWriteAccess();
-		try {
-			return await this.dataTableService.importCsvToExistingTable(
-				dataTableId,
-				req.params.projectId,
-				dto.fileId,
-			);
-		} catch (e: unknown) {
-			if (e instanceof DataTableNotFoundError) {
-				throw new NotFoundError(e.message);
-			} else if (e instanceof DataTableValidationError) {
-				throw new BadRequestError(e.message);
-			} else if (e instanceof FileUploadError) {
-				throw new BadRequestError(e.message);
-			} else if (e instanceof Error) {
-				throw new InternalServerError(e.message, e);
-			} else {
-				throw e;
-			}
-		}
-	}
-
 	@Post('/:dataTableId/upsert')
 	@ProjectScope('dataTable:writeRow')
 	async upsertDataTableRow(
@@ -412,7 +353,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Body dto: UpsertDataTableRowDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			// because of strict overloads, we need separate paths
 			const dryRun = dto.dryRun;
@@ -465,7 +405,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Body dto: UpdateDataTableRowDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			// because of strict overloads, we need separate paths
 			const dryRun = dto.dryRun;
@@ -518,7 +457,6 @@ export class DataTableController {
 		@Param('dataTableId') dataTableId: string,
 		@Query dto: DeleteDataTableRowsDto,
 	) {
-		this.checkInstanceWriteAccess();
 		try {
 			return await this.dataTableService.deleteRows(
 				dataTableId,

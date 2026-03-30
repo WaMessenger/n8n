@@ -112,11 +112,10 @@ import {
 	TelemetryHelpers,
 	isCommunityPackageName,
 	isHitlToolType,
-	resolveNodeWebhookId,
 } from 'n8n-workflow';
-import { computed, nextTick, ref, type DeepReadonly } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { useUniqueNodeName } from '@/app/composables/useUniqueNodeName';
-import { injectWorkflowState, useWorkflowState } from '@/app/composables/useWorkflowState';
+import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 import { isPresent, tryToParseNumber } from '@/app/utils/typesUtils';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import type { CanvasLayoutEvent } from '@/features/workflows/canvas/composables/useCanvasLayout';
@@ -132,15 +131,9 @@ import type { TelemetryNdvSource, TelemetryNdvType } from '@/app/types/telemetry
 import { useRoute, useRouter } from 'vue-router';
 import { useTemplatesStore } from '@/features/workflows/templates/templates.store';
 import { isValidNodeConnectionType } from '@/app/utils/typeGuards';
-import { removePreviewToken } from '@/features/shared/nodeCreator/nodeCreator.utils';
-import { useSetupPanelStore } from '@/features/setupPanel/setupPanel.store';
-import { clearAllNodeResourceLocatorValues } from '@/features/workflows/templates/utils/templateTransforms';
+import { useParentFolder } from '@/features/core/folders/composables/useParentFolder';
+import { useWorkflowState } from '@/app/composables/useWorkflowState';
 import { useClipboard } from '@vueuse/core';
-import {
-	useWorkflowDocumentStore,
-	createWorkflowDocumentId,
-	pinDataToExecutionData,
-} from '@/app/stores/workflowDocument.store';
 
 type AddNodeData = Partial<INodeUi> & {
 	type: string;
@@ -189,12 +182,6 @@ export function useCanvasOperations() {
 	const experimentalNdvStore = useExperimentalNdvStore();
 	const templatesStore = useTemplatesStore();
 	const focusPanelStore = useFocusPanelStore();
-	const setupPanelStore = useSetupPanelStore();
-	const workflowDocumentStore = computed(() =>
-		workflowsStore.workflowId
-			? useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId))
-			: undefined,
-	);
 
 	const i18n = useI18n();
 	const toast = useToast();
@@ -204,6 +191,7 @@ export function useCanvasOperations() {
 	const externalHooks = useExternalHooks();
 	const clipboard = useClipboard();
 	const { uniqueNodeName } = useUniqueNodeName();
+	const { fetchAndSetParentFolder } = useParentFolder();
 
 	const router = useRouter();
 	const route = useRoute();
@@ -275,7 +263,7 @@ export function useCanvasOperations() {
 		position: CanvasNode['position'],
 		{ trackHistory = false } = {},
 	) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
@@ -283,7 +271,7 @@ export function useCanvasOperations() {
 		const oldPosition: XYPosition = [...node.position];
 		const newPosition: XYPosition = [position.x, position.y];
 
-		workflowDocumentStore?.value?.setNodePositionById(id, newPosition);
+		workflowState.setNodePositionById(id, newPosition);
 
 		if (trackHistory) {
 			historyStore.pushCommandToUndo(
@@ -293,7 +281,7 @@ export function useCanvasOperations() {
 	}
 
 	function revertUpdateNodePosition(nodeName: string, position: CanvasNode['position']) {
-		const node = workflowDocumentStore?.value?.getNodeByName(nodeName);
+		const node = workflowsStore.getNodeByName(nodeName);
 		if (!node) {
 			return;
 		}
@@ -307,13 +295,13 @@ export function useCanvasOperations() {
 		newParameters: INodeParameters,
 		{ trackHistory = false, trackBulk = true } = {},
 	) {
-		const node = workflowDocumentStore?.value?.getNodeById(nodeId);
+		const node = workflowsStore.getNodeById(nodeId);
 		if (!node) return;
 
 		if (trackHistory && trackBulk) {
 			historyStore.startRecordingUndo();
 		}
-		workflowDocumentStore?.value?.setNodeParameters({
+		workflowState.setNodeParameters({
 			name: node.name,
 			value: newParameters,
 		});
@@ -339,13 +327,13 @@ export function useCanvasOperations() {
 
 	/**
 	 * Rename a node and update all references (connections, expressions, pinData, etc.)
-	 * @returns The actual new name used (after uniquification) if rename succeeded, `false` if it failed or was skipped
+	 * @returns `true` if rename succeeded, `false` if it failed or was skipped
 	 */
 	async function renameNode(
 		currentName: string,
 		newName: string,
 		{ trackHistory = false, trackBulk = true, showErrorToast = true } = {},
-	): Promise<string | false> {
+	): Promise<boolean> {
 		if (currentName === newName) {
 			return false;
 		}
@@ -378,8 +366,8 @@ export function useCanvasOperations() {
 		// Update also last selected node and execution data
 		workflowsStore.renameNodeSelectedAndExecution({ old: currentName, new: newName });
 
-		workflowDocumentStore?.value?.setNodes(Object.values(workflow.nodes));
-		workflowDocumentStore?.value?.setConnections(workflow.connectionsBySourceNode);
+		workflowsStore.setNodes(Object.values(workflow.nodes));
+		workflowsStore.setConnections(workflow.connectionsBySourceNode);
 
 		const isRenamingActiveNode = ndvStore.activeNodeName === currentName;
 		if (isRenamingActiveNode) {
@@ -390,7 +378,7 @@ export function useCanvasOperations() {
 			historyStore.stopRecordingUndo();
 		}
 
-		return newName;
+		return true;
 	}
 
 	async function revertRenameNode(currentName: string, previousName: string) {
@@ -398,34 +386,28 @@ export function useCanvasOperations() {
 	}
 
 	function connectAdjacentNodes(id: string, { trackHistory = false } = {}) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 
 		if (!node) {
 			return;
 		}
 
-		const outputConnectionsByType =
-			workflowDocumentStore.value?.outgoingConnectionsByNodeName(node.name) ?? {};
-		const incomingConnectionsByType =
-			workflowDocumentStore.value?.incomingConnectionsByNodeName(node.name) ?? {};
+		const outputConnectionsByType = workflowsStore.outgoingConnectionsByNodeName(node.name);
+		const incomingConnectionsByType = workflowsStore.incomingConnectionsByNodeName(node.name);
 
 		for (const [type, incomingConnectionsByInputIndex] of Object.entries(
 			incomingConnectionsByType,
 		) as Array<[NodeConnectionType, NodeInputConnections]>) {
 			// Only connect nodes connected to the first input of a type
 			for (const incomingConnection of incomingConnectionsByInputIndex.at(0) ?? []) {
-				const incomingNodeId = workflowDocumentStore?.value?.getNodeByName(
-					incomingConnection.node,
-				)?.id;
+				const incomingNodeId = workflowsStore.getNodeByName(incomingConnection.node)?.id;
 
 				if (!incomingNodeId) continue;
 
 				// Only connect to nodes connected to the first output of a type
 				// For example on an If node, connect to the "true" main output
 				for (const outgoingConnection of outputConnectionsByType[type]?.at(0) ?? []) {
-					const outgoingNodeId = workflowDocumentStore?.value?.getNodeByName(
-						outgoingConnection.node,
-					)?.id;
+					const outgoingNodeId = workflowsStore.getNodeByName(outgoingConnection.node)?.id;
 
 					if (!outgoingNodeId) continue;
 
@@ -469,7 +451,7 @@ export function useCanvasOperations() {
 	}
 
 	function deleteNode(id: string, { trackHistory = false, trackBulk = true } = {}) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
@@ -486,7 +468,7 @@ export function useCanvasOperations() {
 		deleteConnectionsByNodeId(id, { trackHistory, trackBulk: false });
 
 		workflowsStore.removeNodeExecutionDataById(id);
-		workflowDocumentStore?.value?.removeNodeById(id);
+		workflowsStore.removeNodeById(id);
 
 		if (trackHistory) {
 			historyStore.pushCommandToUndo(new RemoveNodeCommand(node, Date.now()));
@@ -512,12 +494,12 @@ export function useCanvasOperations() {
 	}
 
 	function revertDeleteNode(node: INodeUi) {
-		workflowDocumentStore?.value?.addNode(node);
+		workflowsStore.addNode(node);
 		uiStore.markStateDirty();
 	}
 
 	function trackDeleteNode(id: string) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
@@ -540,8 +522,8 @@ export function useCanvasOperations() {
 		newId: string,
 		{ trackHistory = false, trackBulk = true, replaceInputs = true, replaceOutputs = true } = {},
 	) {
-		const previousNode = workflowDocumentStore?.value?.getNodeById(previousId);
-		const newNode = workflowDocumentStore?.value?.getNodeById(newId);
+		const previousNode = workflowsStore.getNodeById(previousId);
+		const newNode = workflowsStore.getNodeById(newId);
 
 		if (!previousNode || !newNode) {
 			return;
@@ -563,8 +545,8 @@ export function useCanvasOperations() {
 			historyStore.startRecordingUndo();
 		}
 		for (const pair of connectionPairs) {
-			const sourceNode = workflowDocumentStore?.value?.getNodeByName(pair[0].node);
-			const targetNode = workflowDocumentStore?.value?.getNodeByName(pair[1].node);
+			const sourceNode = workflowsStore.getNodeByName(pair[0].node);
+			const targetNode = workflowsStore.getNodeByName(pair[1].node);
 			if (!sourceNode || !targetNode) continue;
 			const oldCanvasConnection = mapLegacyConnectionToCanvasConnection(
 				sourceNode,
@@ -612,7 +594,7 @@ export function useCanvasOperations() {
 	}
 
 	function setNodeActive(id: string, source: TelemetryNdvSource) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
@@ -630,12 +612,12 @@ export function useCanvasOperations() {
 	}
 
 	function setNodeParameters(id: string, parameters: Record<string, unknown>) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
 
-		workflowDocumentStore?.value?.setNodeParameters(
+		workflowState.setNodeParameters(
 			{
 				name: node.name,
 				value: parameters as NodeParameterValueType,
@@ -651,7 +633,7 @@ export function useCanvasOperations() {
 			return;
 		}
 
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		if (!node) {
 			return;
 		}
@@ -665,7 +647,7 @@ export function useCanvasOperations() {
 			historyStore.startRecordingUndo();
 		}
 
-		const nodes = workflowDocumentStore?.value?.getNodesByIds(ids) ?? [];
+		const nodes = workflowsStore.getNodesByIds(ids);
 		nodeHelpers.disableNodes(nodes, { trackHistory, trackBulk: false });
 
 		if (trackHistory && trackBulk) {
@@ -674,7 +656,7 @@ export function useCanvasOperations() {
 	}
 
 	function revertToggleNodeDisabled(nodeName: string) {
-		const node = workflowDocumentStore?.value?.getNodeByName(nodeName);
+		const node = workflowsStore.getNodeByName(nodeName);
 		if (node) {
 			nodeHelpers.disableNodes([node]);
 		}
@@ -689,18 +671,19 @@ export function useCanvasOperations() {
 			historyStore.startRecordingUndo();
 		}
 
-		const nodes = workflowDocumentStore?.value?.getNodesByIds(ids) ?? [];
+		const nodes = workflowsStore.getNodesByIds(ids);
 
 		// Filter to only pinnable nodes
-		const pinnableNodesWithPinnedData = nodes
-			.map((node) => ({ node, pinnedData: usePinnedData(node) }))
-			.filter(({ pinnedData }) => pinnedData.canPinNode(true));
-
-		const nextStatePinned = pinnableNodesWithPinnedData.some(
-			({ pinnedData }) => !pinnedData.hasData.value,
+		const pinnableNodes = nodes.filter((node) => {
+			const pinnedDataForNode = usePinnedData(node);
+			return pinnedDataForNode.canPinNode(true);
+		});
+		const nextStatePinned = pinnableNodes.some(
+			(node) => !workflowsStore.pinDataByNodeName(node.name),
 		);
 
-		for (const { node, pinnedData: pinnedDataForNode } of pinnableNodesWithPinnedData) {
+		for (const node of pinnableNodes) {
+			const pinnedDataForNode = usePinnedData(node);
 			if (nextStatePinned) {
 				const dataToPin = useDataSchema().getInputDataWithPinned(node);
 				if (dataToPin.length !== 0) {
@@ -760,14 +743,7 @@ export function useCanvasOperations() {
 		}
 
 		for (const [index, nodeAddData] of nodesWithTypeVersion.entries()) {
-			const {
-				isAutoAdd,
-				placeholder,
-				openDetail: openNDV,
-				actionName,
-				positionOffset,
-				...node
-			} = nodeAddData;
+			const { isAutoAdd, openDetail: openNDV, actionName, positionOffset, ...node } = nodeAddData;
 
 			const rawPosition = node.position ?? insertPosition;
 			const position: XYPosition | undefined =
@@ -792,9 +768,6 @@ export function useCanvasOperations() {
 					},
 				);
 				lastAddedNode = newNode;
-				if (nodeAddData.placeholder) {
-					newNode.placeholder = true;
-				}
 				addedNodes.push(newNode);
 			} catch (error) {
 				toast.showError(error, i18n.baseText('error'));
@@ -829,7 +802,7 @@ export function useCanvasOperations() {
 
 		if (inputNodes.length > 1) {
 			inputNodes.slice(1).forEach((inputNode, index) => {
-				const nodeUi = workflowDocumentStore?.value?.getNodeByName(inputNode.name);
+				const nodeUi = workflowsStore.getNodeByName(inputNode.name);
 				if (!nodeUi) return;
 
 				updateNodePosition(nodeUi.id, {
@@ -871,7 +844,7 @@ export function useCanvasOperations() {
 			throw new Error(i18n.baseText('nodeViewV2.showError.failedToCreateNode'));
 		}
 
-		workflowDocumentStore?.value?.addNode(nodeData);
+		workflowsStore.addNode(nodeData);
 		if (options.trackHistory) {
 			historyStore.pushCommandToUndo(new AddNodeCommand(nodeData, Date.now()));
 		}
@@ -924,7 +897,7 @@ export function useCanvasOperations() {
 	}
 
 	async function revertAddNode(nodeName: string) {
-		const node = workflowDocumentStore?.value?.getNodeByName(nodeName);
+		const node = workflowsStore.getNodeByName(nodeName);
 		if (!node) {
 			return;
 		}
@@ -1038,9 +1011,7 @@ export function useCanvasOperations() {
 		if (lastInteractedWithNodeConnection) {
 			deleteConnection(lastInteractedWithNodeConnection, trackOptions);
 
-			const targetNode = workflowDocumentStore?.value?.getNodeById(
-				lastInteractedWithNodeConnection.target,
-			);
+			const targetNode = workflowsStore.getNodeById(lastInteractedWithNodeConnection.target);
 			if (targetNode) {
 				createConnection(
 					{
@@ -1117,7 +1088,7 @@ export function useCanvasOperations() {
 			node.name ??
 			nodeHelpers.getDefaultNodeName(node) ??
 			(nodeTypeDescription.defaults.name as string);
-		const type = node.type ?? nodeTypeDescription.name;
+		const type = nodeTypeDescription.name;
 		const typeVersion = node.typeVersion;
 		const position =
 			options.forcePosition && node.position
@@ -1137,15 +1108,11 @@ export function useCanvasOperations() {
 			position,
 			disabled,
 			parameters,
-			placeholder: node.placeholder,
 		};
 
 		resolveNodeName(nodeData);
-
-		if (nodeTypesStore.getIsNodeInstalled(nodeData.type)) {
-			resolveNodeParameters(nodeData, nodeTypeDescription);
-			resolveNodeWebhook(nodeData, nodeTypeDescription);
-		}
+		resolveNodeParameters(nodeData, nodeTypeDescription);
+		resolveNodeWebhook(nodeData, nodeTypeDescription);
 
 		return nodeData;
 	}
@@ -1230,16 +1197,12 @@ export function useCanvasOperations() {
 
 		let position: XYPosition | undefined = node.position;
 		if (position) {
-			return NodeViewUtils.getNewNodePosition(
-				workflowDocumentStore?.value?.allNodes ?? [],
-				position,
-				{
-					offset: pushOffsets,
-					size: nodeSize,
-					viewport: options.viewport,
-					normalize: false,
-				},
-			);
+			return NodeViewUtils.getNewNodePosition(workflowsStore.allNodes, position, {
+				offset: pushOffsets,
+				size: nodeSize,
+				viewport: options.viewport,
+				normalize: false,
+			});
 		}
 
 		if (lastInteractedWithNode) {
@@ -1277,9 +1240,7 @@ export function useCanvasOperations() {
 					connectionType === NodeConnectionTypes.AiTool
 				) {
 					// Get the source node (main node) from the connection
-					const toolUserNode = workflowDocumentStore?.value?.getNodeById(
-						lastInteractedWithNodeConnection.target,
-					);
+					const toolUserNode = workflowsStore.getNodeById(lastInteractedWithNodeConnection.target);
 					if (toolUserNode) {
 						// Position the HITL node vertically between the source (main) node and target (tool) node
 						// X position: same as the tool node, slightly shifted to the left because of the size difference
@@ -1310,15 +1271,11 @@ export function useCanvasOperations() {
 							);
 						}
 
-						return NodeViewUtils.getNewNodePosition(
-							workflowDocumentStore?.value?.allNodes ?? [],
-							position,
-							{
-								offset: pushOffsets,
-								size: nodeSize,
-								viewport: options.viewport,
-							},
-						);
+						return NodeViewUtils.getNewNodePosition(workflowsStore.allNodes, position, {
+							offset: pushOffsets,
+							size: nodeSize,
+							viewport: options.viewport,
+						});
 					}
 				}
 
@@ -1463,9 +1420,12 @@ export function useCanvasOperations() {
 						lastInteractedWithNode.position[1] + yOffset,
 					];
 
-					// When inserting via edge plus button, keep Y aligned to preserve vertical line
+					// When inserting via edge plus button, adjust Y to fit within overlapping sticky notes
 					if (lastInteractedWithNodeConnection) {
-						position = [position[0], lastInteractedWithNode.position[1]];
+						const adjustedY = getYPositionForStickyOverlap(position, nodeSize);
+						if (adjustedY !== null) {
+							position = [position[0], adjustedY];
+						}
 					}
 				}
 			}
@@ -1484,15 +1444,11 @@ export function useCanvasOperations() {
 			}
 		}
 
-		return NodeViewUtils.getNewNodePosition(
-			workflowDocumentStore?.value?.allNodes ?? [],
-			position,
-			{
-				offset: pushOffsets,
-				size: nodeSize,
-				viewport: options.viewport,
-			},
-		);
+		return NodeViewUtils.getNewNodePosition(workflowsStore.allNodes, position, {
+			offset: pushOffsets,
+			size: nodeSize,
+			viewport: options.viewport,
+		});
 	}
 
 	function resolveNodeName(node: INodeUi) {
@@ -1502,7 +1458,9 @@ export function useCanvasOperations() {
 	}
 
 	function resolveNodeWebhook(node: INodeUi, nodeTypeDescription: INodeTypeDescription) {
-		resolveNodeWebhookId(node, nodeTypeDescription);
+		if (nodeTypeDescription.webhooks?.length && !node.webhookId) {
+			nodeHelpers.assignWebhookId(node);
+		}
 
 		// if it's a webhook and the path is empty set the UUID as the default path
 		if (
@@ -1563,108 +1521,36 @@ export function useCanvasOperations() {
 	}
 
 	/**
-	 * Determines which nodes and sticky notes need to be moved or stretched when inserting a new node.
-	 *
+	 * Gets all nodes that should be shifted when inserting a node.
 	 * Algorithm:
-	 * 1. Find regular nodes that overlap with or are to the right of insertion area
-	 * 2. Add downstream connected nodes
-	 * 3. Classify sticky notes based on:
-	 *    - Whether they contain the source node (anchored = stretch only)
-	 *    - Whether they contain nodes that will move
-	 *    - Their position relative to insertion point
-	 *
-	 * @returns Classification of nodes and stickies with their associated nodes for stretching
+	 * 1. Find nodes that overlap with or are to the right of insertion area (similar Y)
+	 * 2. Add nodes connected to them (downstream)
+	 * 3. Filter to only include nodes that need to move
 	 */
 	function getNodesToShift(
 		insertPosition: XYPosition,
 		sourceNodeName: string,
-		nodeSize: [number, number] = DEFAULT_NODE_SIZE,
-	): {
-		nodesToMove: INodeUi[];
-		stickiesToStretch: INodeUi[];
-		stickiesToMoveAndStretch: INodeUi[];
-		stickyAssociatedNodes: Map<string, INodeUi[]>;
-	} {
-		const allNodes = workflowDocumentStore?.value?.allNodes ?? [];
+	): { nodesToMove: INodeUi[]; stickiesToStretch: INodeUi[] } {
+		const allNodes = Object.values(workflowsStore.nodesByName);
 		const insertX = insertPosition[0];
 		const insertY = insertPosition[1];
 		const yTolerance = DEFAULT_NODE_SIZE[1] * 2; // Nodes within ~2 node heights are considered "similar Y"
-
-		const getNodeCenter = (node: INodeUi) => ({
-			x: node.position[0] + DEFAULT_NODE_SIZE[0] / 2,
-			y: node.position[1] + DEFAULT_NODE_SIZE[1] / 2,
-		});
-
-		const isSimilarY = (node: INodeUi) => Math.abs(node.position[1] - insertY) <= yTolerance;
-
-		const overlapsInsertX = (node: INodeUi) => {
-			const nodeRightEdge = node.position[0] + DEFAULT_NODE_SIZE[0];
-			return nodeRightEdge > insertX || node.position[0] >= insertX;
-		};
-
-		/** Checks if a node is fully contained within a sticky note's bounds */
-		const isNodeInsideSticky = (
-			node: INodeUi,
-			sticky: INodeUi,
-			stickyRect: ReturnType<typeof getNodeRect>,
-		) => {
-			return (
-				node.position[0] >= sticky.position[0] &&
-				node.position[0] + DEFAULT_NODE_SIZE[0] <= sticky.position[0] + stickyRect.width &&
-				node.position[1] >= sticky.position[1] &&
-				node.position[1] + DEFAULT_NODE_SIZE[1] <= sticky.position[1] + stickyRect.height
-			);
-		};
-
-		/** Checks if two centers are within threshold distance (used for node-sticky association) */
-		const areCentersClose = (
-			nodeCenter: { x: number; y: number },
-			stickyCenter: { x: number; y: number },
-			threshold: { x: number; y: number },
-		) => {
-			return (
-				Math.abs(nodeCenter.x - stickyCenter.x) <= threshold.x &&
-				Math.abs(nodeCenter.y - stickyCenter.y) <= threshold.y
-			);
-		};
-
-		/** Determines if a node is associated with a sticky (inside it or centers are close) */
-		const isNodeAssociatedWithSticky = (
-			node: INodeUi,
-			sticky: INodeUi,
-			stickyRect: ReturnType<typeof getNodeRect>,
-			stickyCenter: { x: number; y: number },
-			threshold: { x: number; y: number },
-		) => {
-			return (
-				isNodeInsideSticky(node, sticky, stickyRect) ||
-				areCentersClose(getNodeCenter(node), stickyCenter, threshold)
-			);
-		};
-
-		/** Returns all nodes from the given list that are associated with the sticky */
-		const getAssociatedNodes = (
-			sticky: INodeUi,
-			stickyRect: ReturnType<typeof getNodeRect>,
-			stickyCenter: { x: number; y: number },
-			threshold: { x: number; y: number },
-			nodesToCheck: INodeUi[],
-		) => {
-			return nodesToCheck.filter((node) =>
-				isNodeAssociatedWithSticky(node, sticky, stickyRect, stickyCenter, threshold),
-			);
-		};
 
 		// Step 1: Find initial candidates - nodes that overlap with or are to the right of insertion
 		// A node overlaps if its right edge extends into the insertion area
 		const initialCandidates = allNodes.filter((node) => {
 			if (node.type === STICKY_NODE_TYPE) return false;
 			if (node.name === sourceNodeName) return false;
-			return isSimilarY(node) && overlapsInsertX(node);
+			const isSimilarY = Math.abs(node.position[1] - insertY) <= yTolerance;
+			// Node overlaps or is to the right if its right edge is past the insertion X
+			// or its left edge is at/past the insertion X
+			const nodeRightEdge = node.position[0] + DEFAULT_NODE_SIZE[0];
+			const overlapsOrIsToTheRight = nodeRightEdge > insertX || node.position[0] >= insertX;
+			return isSimilarY && overlapsOrIsToTheRight;
 		});
 
 		// Step 2: Add all downstream connected nodes from initial candidates
-		const candidateNames = new Set(initialCandidates.map((node) => node.name));
+		const candidateNames = new Set(initialCandidates.map((n) => n.name));
 		for (const candidate of initialCandidates) {
 			const downstream = workflowHelpers.getConnectedNodes(
 				'downstream',
@@ -1674,13 +1560,17 @@ export function useCanvasOperations() {
 			downstream
 				// Filter the downstream nodes to find candidates that need to be shifted right.
 				.filter((name) => {
-					const node = workflowDocumentStore?.value?.getNodeByName(name);
+					const node = workflowsStore.getNodeByName(name);
 					if (!node) {
 						return false;
 					}
+					const nodeRightEdge = node.position[0] + DEFAULT_NODE_SIZE[0];
+
 					// Check if the current node visually overlaps with, or is entirely to the right of,
 					// the new insertion point (insertX).
-					return overlapsInsertX(node);
+					const overlapsOrIsToTheRight = nodeRightEdge > insertX || node.position[0] >= insertX;
+
+					return overlapsOrIsToTheRight;
 				})
 				.forEach((name) => candidateNames.add(name));
 		}
@@ -1691,29 +1581,18 @@ export function useCanvasOperations() {
 			return candidateNames.has(node.name);
 		});
 
-		// Step 4: Classify sticky notes behavior
-		// Stickies can: move (shift right), stretch (expand width), or both
-		// Special case: stickies containing the source node are anchored (stretch only)
+		// Step 4: Find sticky notes that need moving or stretching
 		const stickiesToStretch: INodeUi[] = [];
 		const stickiesToMove: INodeUi[] = [];
-		const stickiesToMoveAndStretch: INodeUi[] = [];
-		const stickyAssociatedNodes = new Map<string, INodeUi[]>();
 		const stickyNodes = allNodes.filter((node) => node.type === STICKY_NODE_TYPE);
 
-		// Calculate the vertical area affected by insertion
+		// Calculate the vertical area that will be affected (insertion point + nodes being moved)
 		const affectedMinY = Math.min(insertY, ...regularNodesToMove.map((n) => n.position[1]));
 		const affectedMaxY = Math.max(
-			insertY + nodeSize[1],
+			insertY + DEFAULT_NODE_SIZE[1],
 			...regularNodesToMove.map((n) => n.position[1] + DEFAULT_NODE_SIZE[1]),
 		);
 
-		const sourceNode = workflowDocumentStore?.value?.getNodeByName(sourceNodeName);
-		const nodeCenterThreshold = {
-			x: nodeSize[0] / 2,
-			y: nodeSize[1] / 2,
-		};
-
-		// Process each sticky to determine its behavior
 		for (const sticky of stickyNodes) {
 			const stickyRect = getNodeRect(sticky);
 			const stickyLeftEdge = sticky.position[0];
@@ -1721,136 +1600,108 @@ export function useCanvasOperations() {
 			const stickyTop = sticky.position[1];
 			const stickyBottom = stickyTop + stickyRect.height;
 			const overlapsVertically = !(stickyBottom <= affectedMinY || stickyTop >= affectedMaxY);
-			const isInsertionInsideSticky = insertX >= stickyLeftEdge && insertX <= stickyRightEdge;
 
-			const stickyCenter = {
-				x: sticky.position[0] + stickyRect.width / 2,
-				y: sticky.position[1] + stickyRect.height / 2,
-			};
-
-			// Priority 1: Stickies containing the source node are anchored (stretch only)
-			const sourceNodeInsideSticky =
-				sourceNode &&
-				isNodeAssociatedWithSticky(
-					sourceNode,
-					sticky,
-					stickyRect,
-					stickyCenter,
-					nodeCenterThreshold,
-				);
-
-			// a left edge before the insertion position
-			if (sourceNodeInsideSticky && isInsertionInsideSticky) {
-				const associatedNodes = getAssociatedNodes(
-					sticky,
-					stickyRect,
-					stickyCenter,
-					nodeCenterThreshold,
-					regularNodesToMove,
-				);
-				stickyAssociatedNodes.set(sticky.id, associatedNodes);
-				stickiesToStretch.push(sticky);
-				continue;
-			}
-
-			const associatedNodes = getAssociatedNodes(
-				sticky,
-				stickyRect,
-				stickyCenter,
-				nodeCenterThreshold,
-				regularNodesToMove,
-			);
-
-			if (associatedNodes.length > 0) {
-				stickyAssociatedNodes.set(sticky.id, associatedNodes);
-			}
-
-			const associatedWithMovedNode = associatedNodes.length > 0;
-
-			if (!overlapsVertically) {
-				continue;
-			}
-
-			if (associatedWithMovedNode) {
-				// Sticky has nodes that will move - check if new node will be close enough to the sticky
-				const newNodeRightEdge = insertX + nodeSize[0];
-				// If the new node's right edge is within 2/3 of PUSH_NODES_OFFSET from the sticky's left edge,
-				// stretch the sticky to include the new node
-				const isNewNodeCloseToSticky =
-					newNodeRightEdge > stickyLeftEdge + (2 * PUSH_NODES_OFFSET) / 3;
-
-				if (isNewNodeCloseToSticky) {
-					// New node is close enough to sticky - move AND stretch
-					stickiesToMoveAndStretch.push(sticky);
-				} else {
-					// New node is too far from sticky - just move
-					stickiesToMove.push(sticky);
-				}
-			} else if (isInsertionInsideSticky) {
-				// Sticky overlaps insertion but has no moving nodes - just stretch
-				stickiesToStretch.push(sticky);
-			} else if (stickyLeftEdge >= insertX) {
-				// Sticky is entirely to the right - move it
+			// Sticky should be moved if its left edge is at or past the insertion position
+			if (stickyLeftEdge >= insertX && overlapsVertically) {
 				stickiesToMove.push(sticky);
+			}
+			// Sticky should be stretched if:
+			// 1. Its left edge is before the insertion position
+			// 2. Its right edge extends into or past the insertion position
+			// 3. It overlaps vertically with the affected area
+			else if (stickyLeftEdge < insertX && stickyRightEdge >= insertX && overlapsVertically) {
+				stickiesToStretch.push(sticky);
 			}
 		}
 
 		// Combine regular nodes and stickies to move
-		const nodesToMove = [...regularNodesToMove, ...stickiesToMove, ...stickiesToMoveAndStretch];
+		const nodesToMove = [...regularNodesToMove, ...stickiesToMove];
 
-		return { nodesToMove, stickiesToStretch, stickiesToMoveAndStretch, stickyAssociatedNodes };
+		return { nodesToMove, stickiesToStretch };
 	}
 
 	/**
-	 * Stretches a sticky note horizontally to ensure it surrounds the inserted node
-	 * and all associated nodes with padding.
+	 * Checks if the insertion position overlaps with a sticky note and returns
+	 * an adjusted Y position that fits within the sticky's content area.
+	 * Only adjusts Y if there's enough space for insertion (no downstream nodes blocking).
+	 * Returns null if no adjustment is needed.
+	 */
+	function getYPositionForStickyOverlap(
+		insertPosition: XYPosition,
+		nodeSize: [number, number],
+	): number | null {
+		const allNodes = Object.values(workflowsStore.nodesByName);
+		const stickyNodes = allNodes.filter((node) => node.type === STICKY_NODE_TYPE);
+		const regularNodes = allNodes.filter((node) => node.type !== STICKY_NODE_TYPE);
+
+		// Add a small margin to detect nodes that are touching (edge-to-edge)
+		const margin = GRID_SIZE;
+		const insertRect = {
+			x: insertPosition[0],
+			y: insertPosition[1],
+			width: nodeSize[0] + margin,
+			height: nodeSize[1],
+		};
+
+		// First check if there are any regular nodes blocking the insertion position
+		// If so, downstream nodes will be shifted and we should keep the original Y
+		for (const node of regularNodes) {
+			const nodeRect = getNodeRect(node);
+			if (doRectsOverlap(insertRect, nodeRect)) {
+				// There's a regular node blocking - don't adjust Y, let shift logic handle it
+				return null;
+			}
+		}
+
+		// No regular nodes blocking - check if we need to adjust Y for sticky overlap
+		for (const sticky of stickyNodes) {
+			const stickyRect = getNodeRect(sticky);
+
+			// Check if insertion position overlaps with this sticky
+			if (doRectsOverlap(insertRect, stickyRect)) {
+				// Sticky header takes up approximately 40px (title area)
+				const STICKY_HEADER_HEIGHT = 40;
+				const stickyContentTop = sticky.position[1] + STICKY_HEADER_HEIGHT;
+				const stickyContentBottom = sticky.position[1] + stickyRect.height - GRID_SIZE;
+
+				// Calculate the ideal Y position centered in the sticky's content area
+				const contentHeight = stickyContentBottom - stickyContentTop;
+				const centeredY = stickyContentTop + (contentHeight - nodeSize[1]) / 2;
+
+				// Ensure the position is grid-aligned
+				return Math.round(centeredY / GRID_SIZE) * GRID_SIZE;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Stretches a sticky note by increasing its width
 	 */
 	function stretchStickyNote(
 		sticky: INodeUi,
-		insertPosition: XYPosition,
-		nodeSize: [number, number],
-		associatedNodes: INodeUi[],
+		stretchAmount: number,
 		{ trackHistory = false }: { trackHistory?: boolean },
 	) {
-		const padding = 20;
-		const stickyRect = getNodeRect(sticky);
-		const currentLeft = sticky.position[0];
-		const currentRight = currentLeft + stickyRect.width;
+		const currentWidth = (sticky.parameters.width as number) || DEFAULT_NODE_SIZE[0];
+		const newWidth = currentWidth + stretchAmount;
 
-		// Start with insertion bounds
-		let targetLeft = insertPosition[0] - padding;
-		let targetRight = insertPosition[0] + nodeSize[0] + padding;
+		const newParameters = {
+			...sticky.parameters,
+			width: newWidth,
+		};
 
-		// Expand to include all associated nodes (get fresh positions from store as they may have moved)
-		for (const node of associatedNodes) {
-			const updatedNode = workflowDocumentStore?.value?.getNodeById(node.id);
-			if (!updatedNode) continue;
-			const nodeLeft = updatedNode.position[0] - padding;
-			const nodeRight = updatedNode.position[0] + DEFAULT_NODE_SIZE[0] + padding;
-			targetLeft = Math.min(targetLeft, nodeLeft);
-			targetRight = Math.max(targetRight, nodeRight);
-		}
-
-		const newLeft = Math.min(currentLeft, targetLeft);
-		const newRight = Math.max(currentRight, targetRight);
-		const newWidth = newRight - newLeft;
-
-		const newParameters: INodeParameters = { ...sticky.parameters, width: newWidth };
-		replaceNodeParameters(sticky.id, sticky.parameters, newParameters, {
+		replaceNodeParameters(sticky.id, sticky.parameters as INodeParameters, newParameters, {
 			trackHistory,
 			trackBulk: false,
 		});
-
-		if (newLeft !== currentLeft) {
-			updateNodePosition(sticky.id, { x: newLeft, y: sticky.position[1] }, { trackHistory });
-		}
 	}
 
 	/**
 	 * Moves downstream nodes when inserting a node between existing nodes.
 	 * Only moves nodes if there isn't enough space for the new node.
 	 * Sticky notes that overlap the insertion area are stretched instead of moved.
-	 * Stickies at the insertion point are repositioned behind the new node.
 	 */
 	function shiftDownstreamNodesPosition(
 		sourceNodeName: string,
@@ -1860,7 +1711,7 @@ export function useCanvasOperations() {
 			nodeSize = DEFAULT_NODE_SIZE,
 		}: { trackHistory?: boolean; nodeSize?: [number, number] },
 	) {
-		const sourceNode = workflowDocumentStore?.value?.getNodeByName(sourceNodeName);
+		const sourceNode = workflowsStore.nodesByName[sourceNodeName];
 		if (!sourceNode) return;
 
 		// Calculate insertion position (to the right of source node)
@@ -1871,7 +1722,7 @@ export function useCanvasOperations() {
 		];
 
 		// Get all nodes except source and stickies
-		const nodesToCheck = (workflowDocumentStore?.value?.allNodes ?? []).filter(
+		const nodesToCheck = Object.values(workflowsStore.nodesByName).filter(
 			(n) => n.name !== sourceNodeName && n.type !== STICKY_NODE_TYPE,
 		);
 
@@ -1881,10 +1732,9 @@ export function useCanvasOperations() {
 		}
 
 		// Get nodes to shift and stickies to stretch
-		const { nodesToMove, stickiesToStretch, stickiesToMoveAndStretch, stickyAssociatedNodes } =
-			getNodesToShift(insertPosition, sourceNodeName, nodeSize);
+		const { nodesToMove, stickiesToStretch } = getNodesToShift(insertPosition, sourceNodeName);
 
-		// Move regular nodes and stickies to the right
+		// Move regular nodes to the right
 		for (const node of nodesToMove) {
 			updateNodePosition(
 				node.id,
@@ -1896,18 +1746,9 @@ export function useCanvasOperations() {
 			);
 		}
 
-		// Stretch stickies that moved and also need to encompass the new node
-		for (const sticky of stickiesToMoveAndStretch) {
-			const updatedSticky = workflowDocumentStore?.value?.getNodeById(sticky.id);
-			if (!updatedSticky) continue;
-			const associatedNodes = stickyAssociatedNodes.get(sticky.id) ?? [];
-			stretchStickyNote(updatedSticky, insertPosition, nodeSize, associatedNodes, { trackHistory });
-		}
-
-		// Stretch sticky notes that span the insertion area
+		// Stretch sticky notes instead of moving them
 		for (const sticky of stickiesToStretch) {
-			const associatedNodes = stickyAssociatedNodes.get(sticky.id) ?? [];
-			stretchStickyNote(sticky, insertPosition, nodeSize, associatedNodes, { trackHistory });
+			stretchStickyNote(sticky, margin, { trackHistory });
 		}
 	}
 
@@ -1919,8 +1760,8 @@ export function useCanvasOperations() {
 		connection: Connection,
 		{ trackHistory = false, keepPristine = false } = {},
 	) {
-		const sourceNode = workflowDocumentStore?.value?.getNodeById(connection.source);
-		const targetNode = workflowDocumentStore?.value?.getNodeById(connection.target);
+		const sourceNode = workflowsStore.getNodeById(connection.source);
+		const targetNode = workflowsStore.getNodeById(connection.target);
 		if (!sourceNode || !targetNode) {
 			return;
 		}
@@ -1944,7 +1785,7 @@ export function useCanvasOperations() {
 			return;
 		}
 
-		workflowDocumentStore.value?.addConnection({
+		workflowsStore.addConnection({
 			connection: mappedConnection,
 		});
 
@@ -1960,9 +1801,9 @@ export function useCanvasOperations() {
 
 	function revertCreateConnection(connection: [IConnection, IConnection]) {
 		const sourceNodeName = connection[0].node;
-		const sourceNode = workflowDocumentStore?.value?.getNodeByName(sourceNodeName);
+		const sourceNode = workflowsStore.getNodeByName(sourceNodeName);
 		const targetNodeName = connection[1].node;
-		const targetNode = workflowDocumentStore?.value?.getNodeByName(targetNodeName);
+		const targetNode = workflowsStore.getNodeByName(targetNodeName);
 
 		if (!sourceNode || !targetNode) {
 			return;
@@ -1975,7 +1816,7 @@ export function useCanvasOperations() {
 		targetNodeId: string,
 		{ trackHistory = false, trackBulk = true } = {},
 	) {
-		const targetNode = workflowDocumentStore?.value?.getNodeById(targetNodeId);
+		const targetNode = workflowsStore.getNodeById(targetNodeId);
 		if (!targetNode) {
 			return;
 		}
@@ -1984,9 +1825,9 @@ export function useCanvasOperations() {
 			historyStore.startRecordingUndo();
 		}
 
-		const connections = cloneDeep(workflowDocumentStore.value?.connectionsBySourceNode ?? {});
+		const connections = cloneDeep(workflowsStore.workflow.connections);
 		for (const nodeName of Object.keys(connections)) {
-			const node = workflowDocumentStore?.value?.getNodeByName(nodeName);
+			const node = workflowsStore.getNodeByName(nodeName);
 			if (!node) {
 				continue;
 			}
@@ -2000,9 +1841,7 @@ export function useCanvasOperations() {
 							continue;
 						}
 
-						const connectionDataNode = workflowDocumentStore?.value?.getNodeByName(
-							connectionData.node,
-						);
+						const connectionDataNode = workflowsStore.getNodeByName(connectionData.node);
 						if (
 							connectionDataNode &&
 							(connectionDataNode.id === targetNode.id || node.name === targetNode.name)
@@ -2030,7 +1869,7 @@ export function useCanvasOperations() {
 			}
 		}
 
-		workflowDocumentStore.value?.removeAllNodeConnection(targetNode);
+		delete workflowsStore.workflow.connections[targetNode.name];
 
 		if (trackHistory && trackBulk) {
 			historyStore.stopRecordingUndo();
@@ -2041,8 +1880,8 @@ export function useCanvasOperations() {
 		connection: Connection,
 		{ trackHistory = false, trackBulk = true } = {},
 	) {
-		const sourceNode = workflowDocumentStore?.value?.getNodeById(connection.source);
-		const targetNode = workflowDocumentStore?.value?.getNodeById(connection.target);
+		const sourceNode = workflowsStore.getNodeById(connection.source);
+		const targetNode = workflowsStore.getNodeById(connection.target);
 		if (!sourceNode || !targetNode) {
 			return;
 		}
@@ -2057,7 +1896,7 @@ export function useCanvasOperations() {
 			historyStore.startRecordingUndo();
 		}
 
-		workflowDocumentStore.value?.removeConnection({
+		workflowsStore.removeConnection({
 			connection: mappedConnection,
 		});
 
@@ -2076,13 +1915,13 @@ export function useCanvasOperations() {
 	}
 
 	function revertDeleteConnection(connection: [IConnection, IConnection]) {
-		workflowDocumentStore.value?.addConnection({
+		workflowsStore.addConnection({
 			connection,
 		});
 	}
 
 	function revalidateNodeConnections(id: string, connectionMode: CanvasConnectionMode) {
-		const node = workflowDocumentStore?.value?.getNodeById(id);
+		const node = workflowsStore.getNodeById(id);
 		const isInput = connectionMode === CanvasConnectionMode.Input;
 		if (!node) {
 			return;
@@ -2094,8 +1933,8 @@ export function useCanvasOperations() {
 		}
 
 		const connections = mapLegacyConnectionsToCanvasConnections(
-			workflowDocumentStore?.value?.connectionsBySourceNode ?? {},
-			workflowDocumentStore?.value?.allNodes ?? [],
+			workflowsStore.workflow.connections,
+			workflowsStore.workflow.nodes,
 		);
 
 		connections.forEach((connection) => {
@@ -2104,7 +1943,7 @@ export function useCanvasOperations() {
 			if (isRelevantConnection) {
 				const otherNodeId = isInput ? connection.source : connection.target;
 
-				const otherNode = workflowDocumentStore?.value?.getNodeById(otherNodeId);
+				const otherNode = workflowsStore.getNodeById(otherNodeId);
 				if (!otherNode || !connection.data) {
 					return;
 				}
@@ -2301,6 +2140,7 @@ export function useCanvasOperations() {
 	function resetWorkspace() {
 		// Reset node creator
 		nodeCreatorStore.setNodeCreatorState({ createNodeActive: false });
+		nodeCreatorStore.setShowScrim(false);
 
 		// Make sure that if there is a waiting test-webhook, it gets removed
 		if (workflowsStore.executionWaitingForWebhook) {
@@ -2328,45 +2168,35 @@ export function useCanvasOperations() {
 	}
 
 	async function initializeWorkspace(data: IWorkflowDb) {
-		const { workflowDocumentStore: initializedDocumentStore } = await workflowHelpers.initState(
-			data,
-			useWorkflowState(),
-		);
+		await workflowHelpers.initState(data, useWorkflowState());
 		data.nodes.forEach((node) => {
 			const nodeTypeDescription = requireNodeTypeDescription(node.type, node.typeVersion);
-			const isInstalledNode = nodeTypesStore.getIsNodeInstalled(node.type);
+			const isUnknownNode =
+				!nodeTypesStore.getNodeType(node.type, node.typeVersion) &&
+				!nodeTypesStore.communityNodeType(node.type)?.nodeDescription;
 			nodeHelpers.matchCredentials(node);
 			// skip this step because nodeTypeDescription is missing for unknown nodes
-			if (isInstalledNode) {
+			if (!isUnknownNode) {
 				resolveNodeParameters(node, nodeTypeDescription);
 				resolveNodeWebhook(node, nodeTypeDescription);
 			}
 		});
-
-		initializedDocumentStore.setNodes(data.nodes);
-		initializedDocumentStore.setConnections(data.connections);
-
-		return { workflowDocumentStore: initializedDocumentStore };
+		workflowsStore.setNodes(data.nodes);
+		workflowsStore.setConnections(data.connections);
+		workflowState.setWorkflowProperty('createdAt', data.createdAt);
+		workflowState.setWorkflowProperty('updatedAt', data.updatedAt);
 	}
 
 	const initializeUnknownNodes = (nodes: INode[]) => {
 		nodes.forEach((node) => {
-			// we need to fetch installed node, so remove preview token
-			const nodeTypeDescription = requireNodeTypeDescription(
-				removePreviewToken(node.type),
-				node.typeVersion,
-			);
+			const nodeTypeDescription = requireNodeTypeDescription(node.type, node.typeVersion);
 			nodeHelpers.matchCredentials(node);
 			resolveNodeParameters(node, nodeTypeDescription);
 			resolveNodeWebhook(node, nodeTypeDescription);
-			const existingNode = workflowDocumentStore?.value?.getNodeByName(node.name);
-			if (existingNode) {
-				// make sure that preview node type is always removed
-				workflowDocumentStore?.value?.updateNodeById(existingNode.id, {
-					...node,
-					type: removePreviewToken(node.type),
-				});
-			}
+			const nodeIndex = workflowsStore.workflow.nodes.findIndex((n) => {
+				return n.name === node.name;
+			});
+			workflowState.updateNodeAtIndex(nodeIndex, node);
 		});
 	};
 
@@ -2504,21 +2334,8 @@ export function useCanvasOperations() {
 
 		// Create a workflow with the new nodes and connections that we can use
 		// the rename method
-		const tempWorkflow: Workflow = workflowsStore.createWorkflowObject(
-			createNodes,
-			newConnections,
-			true,
-		);
+		const tempWorkflow: Workflow = workflowsStore.createWorkflowObject(createNodes, newConnections);
 
-		// createWorkflowObject strips out unknown parameters, bring them back for not installed nodes
-		for (const nodeName of Object.keys(tempWorkflow.nodes)) {
-			const node = tempWorkflow.nodes[nodeName];
-			const isInstalledNode = nodeTypesStore.getIsNodeInstalled(node.type);
-			if (!isInstalledNode) {
-				const originalParameters = createNodes.find((n) => n.name === nodeName)?.parameters;
-				node.parameters = originalParameters ?? node.parameters;
-			}
-		}
 		// Rename all the nodes of which the name changed
 		for (oldName in nodeNameTable) {
 			const nameToChangeTo = nodeNameTable[oldName];
@@ -2765,7 +2582,7 @@ export function useCanvasOperations() {
 			return accu;
 		}, []);
 
-		workflowDocumentStore?.value?.addTags(tagIds);
+		workflowState.addWorkflowTagIds(tagIds);
 	}
 
 	async function fetchWorkflowDataFromUrl(url: string): Promise<WorkflowDataUpdate | undefined> {
@@ -2802,12 +2619,10 @@ export function useCanvasOperations() {
 
 		for (const node of nodes) {
 			const nodeSaveData = workflowHelpers.getNodeDataToSave(node);
-			const pinDataForNode = workflowDocumentStore?.value
-				? pinDataToExecutionData(workflowDocumentStore.value.pinData)[node.name]
-				: undefined;
+			const pinDataForNode = workflowsStore.pinDataByNodeName(node.name);
 
 			if (pinDataForNode) {
-				data.pinData[node.name] = pinDataForNode as IPinData[string];
+				data.pinData[node.name] = pinDataForNode;
 			}
 
 			if (
@@ -2816,7 +2631,7 @@ export function useCanvasOperations() {
 			) {
 				nodeSaveData.credentials = filterAllowedCredentials(
 					nodeSaveData.credentials,
-					workflowDocumentStore?.value?.usedCredentials ?? {},
+					workflowsStore.usedCredentials,
 				);
 			}
 
@@ -2833,7 +2648,7 @@ export function useCanvasOperations() {
 
 	function filterAllowedCredentials(
 		credentials: INodeCredentials,
-		usedCredentials: DeepReadonly<Record<string, IUsedCredential>>,
+		usedCredentials: Record<string, IUsedCredential>,
 	): INodeCredentials {
 		return Object.fromEntries(
 			Object.entries(credentials).filter(([, credential]) => {
@@ -2852,8 +2667,7 @@ export function useCanvasOperations() {
 		const connections: Record<string, INodeConnections> = {};
 
 		for (const node of nodes) {
-			const outgoingConnections =
-				workflowDocumentStore.value?.outgoingConnectionsByNodeName(node.name) ?? {};
+			const outgoingConnections = workflowsStore.outgoingConnectionsByNodeName(node.name);
 			if (!Object.keys(outgoingConnections).length) continue;
 
 			const filteredConnections = filterConnectionsByNodes(outgoingConnections, includeNodeNames);
@@ -2885,9 +2699,7 @@ export function useCanvasOperations() {
 	}
 
 	async function duplicateNodes(ids: string[], options: { viewport?: ViewportBoundaries } = {}) {
-		const workflowData = deepCopy(
-			getNodesToSave(workflowDocumentStore?.value?.getNodesByIds(ids) ?? []),
-		);
+		const workflowData = deepCopy(getNodesToSave(workflowsStore.getNodesByIds(ids)));
 		const result = await importWorkflowData(workflowData, 'duplicate', {
 			viewport: options.viewport,
 			importTags: false,
@@ -2897,13 +2709,11 @@ export function useCanvasOperations() {
 	}
 
 	async function copyNodes(ids: string[]) {
-		const workflowData = deepCopy(
-			getNodesToSave(workflowDocumentStore?.value?.getNodesByIds(ids) ?? []),
-		);
+		const workflowData = deepCopy(getNodesToSave(workflowsStore.getNodesByIds(ids)));
 
 		workflowData.meta = {
 			...workflowData.meta,
-			...workflowDocumentStore?.value?.meta,
+			...workflowsStore.workflow.meta,
 			instanceId: rootStore.instanceId,
 		};
 
@@ -2946,11 +2756,11 @@ export function useCanvasOperations() {
 		workflowState.setWorkflowExecutionData(data);
 
 		if (!['manual', 'evaluation'].includes(data.mode)) {
-			workflowDocumentStore?.value?.setPinData({});
+			workflowState.setWorkflowPinData({});
 		}
 
 		if (nodeId) {
-			const node = workflowDocumentStore?.value?.getNodeById(nodeId);
+			const node = workflowsStore.getNodeById(nodeId);
 			if (node) {
 				ndvStore.setActiveNodeName(node.name, 'other');
 			} else {
@@ -2967,7 +2777,7 @@ export function useCanvasOperations() {
 	}
 
 	function startChat(source?: 'node' | 'main') {
-		if (!(workflowDocumentStore?.value?.allNodes ?? []).some(isChatNode)) {
+		if (!workflowsStore.allNodes.some(isChatNode)) {
 			return;
 		}
 
@@ -2989,27 +2799,26 @@ export function useCanvasOperations() {
 	}
 
 	async function importTemplate({
+		id,
 		name,
 		workflow,
 	}: {
+		id: string | number;
 		name?: string;
 		workflow: IWorkflowTemplate['workflow'] | WorkflowDataWithTemplateId;
 	}) {
-		let convertedNodes = workflow.nodes?.map(workflowsStore.convertTemplateNodeToNodeUi);
-
-		if (setupPanelStore.isFeatureEnabled && convertedNodes) {
-			convertedNodes = clearAllNodeResourceLocatorValues(convertedNodes);
-		}
+		const convertedNodes = workflow.nodes?.map(workflowsStore.convertTemplateNodeToNodeUi);
 
 		if (workflow.connections) {
-			workflowDocumentStore.value?.setConnections(workflow.connections);
+			workflowsStore.setConnections(workflow.connections);
 		}
 		await addNodes(convertedNodes ?? [], { keepPristine: true });
-		await workflowState.getNewWorkflowData(name, projectsStore.currentProjectId);
+		await workflowState.getNewWorkflowDataAndMakeShareable(name, projectsStore.currentProjectId);
+		workflowState.addToWorkflowMetadata({ templateId: `${id}` });
 	}
 
 	function tryToOpenSubworkflowInNewTab(nodeId: string): boolean {
-		const node = workflowDocumentStore?.value?.getNodeById(nodeId);
+		const node = workflowsStore.getNodeById(nodeId);
 		if (!node) return false;
 		const subWorkflowId = NodeHelpers.getSubworkflowId(node);
 		if (!subWorkflowId) return false;
@@ -3022,8 +2831,8 @@ export function useCanvasOperations() {
 		newId: string,
 		{ trackHistory = true, trackBulk = true } = {},
 	) {
-		const previousNode = workflowDocumentStore?.value?.getNodeById(previousId);
-		const newNode = workflowDocumentStore?.value?.getNodeById(newId);
+		const previousNode = workflowsStore.getNodeById(previousId);
+		const newNode = workflowsStore.getNodeById(newId);
 
 		if (!previousNode || !newNode) return;
 
@@ -3133,13 +2942,6 @@ export function useCanvasOperations() {
 		});
 	}
 
-	function openSetupPanelIfEnabled() {
-		if (setupPanelStore.isFeatureEnabled) {
-			focusPanelStore.openFocusPanel();
-			focusPanelStore.setSelectedTab('setup');
-		}
-	}
-
 	async function openWorkflowTemplate(templateId: string) {
 		resetWorkspace();
 
@@ -3172,17 +2974,12 @@ export function useCanvasOperations() {
 		uiStore.isBlankRedirect = true;
 		await router.replace({ name: VIEWS.NEW_WORKFLOW, query: { templateId } });
 
+		await importTemplate({ id: templateId, name: data.name, workflow: data.workflow });
+
 		// Set the workflow ID from the route params (auto-generated by router)
-		// before importing so that workflowDocumentStore is available for addNode
 		if (typeof route.params.name === 'string') {
 			workflowState.setWorkflowId(route.params.name);
 		}
-
-		await importTemplate({ name: data.name, workflow: data.workflow });
-
-		workflowDocumentStore?.value?.addToMeta({ templateId: `${templateId}` });
-
-		openSetupPanelIfEnabled();
 
 		canvasStore.stopLoading();
 
@@ -3217,26 +3014,18 @@ export function useCanvasOperations() {
 		const parentFolderId = route.query.parentFolderId as string | undefined;
 
 		await projectsStore.refreshCurrentProject();
+		await fetchAndSetParentFolder(parentFolderId);
 
 		await router.replace({
 			name: VIEWS.NEW_WORKFLOW,
 			query: { templateId, parentFolderId, projectId: projectsStore.currentProjectId },
 		});
 
-		// Set the workflow ID from the route params (auto-generated by router)
-		// before importing so that workflowDocumentStore is available for addNode
-		if (typeof route.params.name === 'string') {
-			workflowState.setWorkflowId(route.params.name);
-		}
-
 		await importTemplate({
+			id: templateId,
 			name: workflow.name,
 			workflow,
 		});
-
-		workflowDocumentStore?.value?.addToMeta({ templateId: `${templateId}` });
-
-		openSetupPanelIfEnabled();
 
 		canvasStore.stopLoading();
 

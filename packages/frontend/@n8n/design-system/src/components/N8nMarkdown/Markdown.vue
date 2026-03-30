@@ -99,10 +99,7 @@ const htmlContent = computed(() => {
 	const fileIdRegex = new RegExp('fileId:([0-9]+)');
 	let contentToRender = props.content;
 	if (props.withMultiBreaks) {
-		contentToRender = contentToRender.replace(/\n{3,}/g, (match) => {
-			// Keep \n\n for the paragraph break, add &nbsp;\n for each extra blank line
-			return '\n\n' + '&nbsp;\n'.repeat(match.length - 2);
-		});
+		contentToRender = contentToRender.replaceAll('\n\n', '\n&nbsp;\n');
 	}
 	const html = md.render(contentToRender);
 

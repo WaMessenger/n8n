@@ -8,7 +8,7 @@ const table = {
 const FOREIGN_KEY_NAME = 'projects_creatorId_foreign';
 
 export class AddCreatorIdToProjectTable1764276827837 implements ReversibleMigration {
-	withFKsDisabled = true as const;
+	transaction = false as const;
 
 	async up({
 		escape,

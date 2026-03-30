@@ -25,14 +25,12 @@ export class AIAssistantPage extends BasePage {
 
 	getChatInput() {
 		// Try suggestions input first (shown when suggestions are visible),
-		// fall back to regular input (shown when there are messages),
-		// or the mention input (shown when focused nodes feature is enabled)
+		// fall back to regular input (shown when there are messages)
 		const suggestionsInput = this.page.getByTestId('chat-suggestions-input').locator('textarea');
 		const regularInput = this.page.getByTestId('chat-input').locator('textarea');
-		const mentionInput = this.page.getByTestId('chat-input-with-mention').locator('textarea');
 
 		// Return the first one that's visible
-		return suggestionsInput.or(regularInput).or(mentionInput);
+		return suggestionsInput.or(regularInput);
 	}
 
 	getSendMessageButton() {
@@ -71,12 +69,12 @@ export class AIAssistantPage extends BasePage {
 		return this.page.getByTestId('quick-replies').locator('button');
 	}
 
-	getNewAssistantSessionModal() {
-		return this.page.getByTestId('new-assistant-session-modal');
+	getQuickReplies() {
+		return this.page.getByTestId('quick-replies');
 	}
 
-	getStartNewSessionButton() {
-		return this.getNewAssistantSessionModal().getByRole('button', { name: 'Start new session' });
+	getNewAssistantSessionModal() {
+		return this.page.getByTestId('new-assistant-session-modal');
 	}
 
 	getCodeDiffs() {

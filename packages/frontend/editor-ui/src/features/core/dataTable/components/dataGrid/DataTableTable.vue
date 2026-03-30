@@ -32,7 +32,6 @@ registerAgGridModulesOnce();
 type Props = {
 	dataTable: DataTable;
 	search?: string;
-	readOnly?: boolean;
 };
 
 const props = defineProps<Props>();
@@ -48,16 +47,11 @@ const { debounce } = useDebounce();
 const rowData = ref<DataTableRow[]>([]);
 const hasRecords = computed(() => rowData.value.length > 0);
 
-const defaultColDef = computed(() => ({
-	...GRID_FILTER_CONFIG.defaultColDef,
-	editable: !props.readOnly,
-}));
-
 const agGrid = useAgGrid<DataTableRow>({
 	gridContainerRef,
 	defaultSortColumn: DEFAULT_ID_COLUMN_NAME,
 	pinnedBottomRowId: ADD_ROW_ROW_ID,
-	defaultColDef: defaultColDef.value,
+	defaultColDef: GRID_FILTER_CONFIG.defaultColDef,
 });
 
 const dataTableColumns = useDataTableColumns({
@@ -66,7 +60,6 @@ const dataTableColumns = useDataTableColumns({
 	onAddRowClick: onAddRowClickFunction,
 	onAddColumn: onAddColumnFunction,
 	isTextEditorOpen: agGrid.isTextEditorOpen,
-	readOnly: computed(() => props.readOnly ?? false),
 });
 
 const { onFilterChanged, currentFilterJSON } = useDataTableColumnFilters({
@@ -87,7 +80,6 @@ const {
 
 const selection = useDataTableSelection({
 	gridApi: agGrid.gridApi,
-	readOnly: computed(() => props.readOnly ?? false),
 });
 
 const dataTableOperations = useDataTableOperations({
@@ -169,7 +161,6 @@ watch(
 defineExpose({
 	addRow: dataTableOperations.onAddRowClick,
 	addColumn: dataTableOperations.onAddColumn,
-	fetchDataTableRows: dataTableOperations.fetchDataTableRows,
 });
 </script>
 

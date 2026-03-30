@@ -2,9 +2,8 @@
  * Format type for section output
  * - 'xml': Wraps content in XML-style tags <section_name>content</section_name>
  * - 'markdown': Uses markdown headers ## SECTION NAME
- * - 'plain': No wrapping, just the content (useful for composing sub-sections)
  */
-export type SectionFormat = 'xml' | 'markdown' | 'plain';
+export type SectionFormat = 'xml' | 'markdown';
 
 /**
  * Content can be a string or a factory function for lazy evaluation.
@@ -21,15 +20,8 @@ export interface SectionOptions {
 	 * Custom tag/header name. Defaults to normalized section name.
 	 * For XML: becomes the tag name
 	 * For Markdown: becomes the header text
-	 * Ignored when format is 'plain'.
 	 */
 	tag?: string;
-
-	/**
-	 * Override the builder's format for this specific section.
-	 * Useful for adding plain content within an otherwise XML-formatted prompt.
-	 */
-	format?: SectionFormat;
 
 	/**
 	 * Whether to add LangChain cache_control to this section.

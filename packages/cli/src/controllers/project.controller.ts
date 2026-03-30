@@ -4,8 +4,8 @@ import {
 	UpdateProjectDto,
 	AddUsersToProjectDto,
 	ChangeUserRoleInProject,
-	ListProjectsQueryDto,
 } from '@n8n/api-types';
+import type { Project } from '@n8n/db';
 import { AuthenticatedRequest, ProjectRepository } from '@n8n/db';
 import {
 	Get,
@@ -33,7 +33,7 @@ import type { ProjectRequest } from '@/requests';
 import {
 	ProjectService,
 	TeamProjectOverQuotaError,
-	UnlicensedProjectRoleError,
+	// UnlicensedProjectRoleError,
 } from '@/services/project.service.ee';
 import { UserManagementMailer } from '@/user-management/email';
 
@@ -47,24 +47,8 @@ export class ProjectController {
 	) {}
 
 	@Get('/')
-	async getAllProjects(
-		req: AuthenticatedRequest,
-		res: Response,
-		@Query payload: ListProjectsQueryDto,
-	) {
-		const [data, count] = await this.projectsService.getAccessibleProjectsAndCount(
-			req.user,
-			payload,
-		);
-
-		// When pagination params are provided, return { count, data } envelope
-		// with role and scopes enriched per project.
-		// Otherwise return a bare array for backward compatibility with existing callers.
-		if (payload.take !== undefined || payload.skip !== undefined) {
-			const enriched = await this.projectsService.addUserScopes(req.user, data);
-			return res.json({ count, data: enriched });
-		}
-		return data;
+	async getAllProjects(req: AuthenticatedRequest): Promise<Project[]> {
+		return await this.projectsService.getAccessibleProjects(req.user);
 	}
 
 	@Get('/count')
@@ -248,6 +232,7 @@ export class ProjectController {
 		@Param('projectId') projectId: string,
 		@Body payload: AddUsersToProjectDto,
 	) {
+		// eslint-disable-next-line no-useless-catch
 		try {
 			const { added, conflicts, project } =
 				await this.projectsService.addUsersWithConflictSemantics(projectId, payload.relations);
@@ -276,10 +261,8 @@ export class ProjectController {
 			}
 			if (conflicts.length > 0) return res.status(409).json({ conflicts });
 			return res.status(200).send();
+			// eslint-disable-next-line n8n-local-rules/no-useless-catch-throw
 		} catch (e) {
-			if (e instanceof UnlicensedProjectRoleError) {
-				throw new BadRequestError(e.message);
-			}
 			throw e;
 		}
 	}
@@ -293,8 +276,10 @@ export class ProjectController {
 		@Param('userId') userId: string,
 		@Body body: ChangeUserRoleInProject,
 	) {
+		// eslint-disable-next-line no-useless-catch
 		try {
 			await this.projectsService.changeUserRoleInProject(projectId, userId, body.role);
+			await this.projectsService.clearCredentialCanUseExternalSecretsCache(projectId);
 			const relations = await this.projectsService.getProjectRelations(projectId);
 			this.eventService.emit('team-project-updated', {
 				userId: req.user.id,
@@ -303,10 +288,8 @@ export class ProjectController {
 				projectId,
 			});
 			return res.status(204).send();
+			// eslint-disable-next-line n8n-local-rules/no-useless-catch-throw
 		} catch (e) {
-			if (e instanceof UnlicensedProjectRoleError) {
-				throw new BadRequestError(e.message);
-			}
 			throw e;
 		}
 	}
@@ -320,6 +303,7 @@ export class ProjectController {
 		@Param('userId') userId: string,
 	) {
 		await this.projectsService.deleteUserFromProject(projectId, userId);
+		await this.projectsService.clearCredentialCanUseExternalSecretsCache(projectId);
 		const relations = await this.projectsService.getProjectRelations(projectId);
 		this.eventService.emit('team-project-updated', {
 			userId: req.user.id,

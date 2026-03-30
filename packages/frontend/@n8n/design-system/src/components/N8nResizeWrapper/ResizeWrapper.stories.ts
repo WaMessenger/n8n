@@ -11,14 +11,8 @@ interface ResizeData extends ActionOptions {
 }
 
 export default {
-	title: 'Core/ResizeWrapper',
+	title: 'Atoms/ResizeWrapper',
 	component: N8nResizeWrapper,
-
-	parameters: {
-		docs: {
-			description: { component: 'A wrapper that adds drag-resize handles to enclosed content.' },
-		},
-	},
 };
 
 const methods = {

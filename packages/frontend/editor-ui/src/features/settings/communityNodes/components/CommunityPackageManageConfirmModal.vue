@@ -15,7 +15,7 @@ import type { CommunityNodeType } from '@n8n/api-types';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import semver from 'semver';
 import { useUIStore } from '@/app/stores/ui.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import type { WorkflowResource } from '@/Interface';
 
 import { N8nButton, N8nNotice, N8nText } from '@n8n/design-system';
@@ -34,7 +34,7 @@ const props = defineProps<Props>();
 const communityNodesStore = useCommunityNodesStore();
 const nodeTypesStore = useNodeTypesStore();
 const settingsStore = useSettingsStore();
-const workflowsListStore = useWorkflowsListStore();
+const workflowsStore = useWorkflowsStore();
 
 const modalBus = createEventBus();
 
@@ -128,10 +128,7 @@ const onUninstall = async () => {
 		});
 		loading.value = true;
 		await communityNodesStore.uninstallPackage(props.activePackageName);
-		await Promise.all([
-			useNodeTypesStore().getNodeTypes(),
-			useNodeTypesStore().fetchCommunityNodePreviews(),
-		]);
+		await useNodeTypesStore().getNodeTypes();
 		toast.showMessage({
 			title: i18n.baseText('settings.communityNodes.messages.uninstall.success.title'),
 			type: 'success',
@@ -230,7 +227,7 @@ onMounted(async () => {
 
 	if (communityStorePackage.value?.installedNodes.length) {
 		const nodeTypes = communityStorePackage.value.installedNodes.map((node) => node.type);
-		const response = await workflowsListStore.fetchWorkflowsWithNodesIncluded(nodeTypes);
+		const response = await workflowsStore.fetchWorkflowsWithNodesIncluded(nodeTypes);
 		workflowsWithPackageNodes.value = response?.data ?? [];
 	}
 
@@ -252,7 +249,7 @@ onMounted(async () => {
 		<template #content>
 			<N8nText color="text-dark" :bold="true">{{ getModalContent.message }}</N8nText>
 			<N8nNotice
-				v-if="!isLatestPackageVerified && getModalContent.warning"
+				v-if="!isLatestPackageVerified"
 				data-test-id="communityPackageManageConfirmModal-warning"
 				:content="getModalContent.warning"
 			/>
@@ -268,22 +265,22 @@ onMounted(async () => {
 			/>
 		</template>
 		<template #footer>
-			<div :class="$style.footerContainer">
-				<N8nButton
-					variant="subtle"
-					:label="i18n.baseText('settings.communityNodes.confirmModal.cancel')"
-					size="large"
-					data-test-id="close-button"
-					@click="onClick"
-				/>
-				<N8nButton
-					:loading="loading"
-					:disabled="loading"
-					:label="loading ? getModalContent.buttonLoadingLabel : getModalContent.buttonLabel"
-					size="large"
-					@click="onConfirmButtonClick"
-				/>
-			</div>
+			<N8nButton
+				:label="i18n.baseText('settings.communityNodes.confirmModal.cancel')"
+				size="large"
+				float="left"
+				type="secondary"
+				data-test-id="close-button"
+				@click="onClick"
+			/>
+			<N8nButton
+				:loading="loading"
+				:disabled="loading"
+				:label="loading ? getModalContent.buttonLoadingLabel : getModalContent.buttonLabel"
+				size="large"
+				float="right"
+				@click="onConfirmButtonClick"
+			/>
 		</template>
 	</Modal>
 </template>
@@ -293,12 +290,6 @@ onMounted(async () => {
 	display: flex;
 	margin: var(--spacing--sm) 0;
 	flex-direction: column;
-}
-
-.footerContainer {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
 }
 
 .descriptionIcon {

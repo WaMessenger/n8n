@@ -1,7 +1,7 @@
 import type { MigrationContext, IrreversibleMigration } from '../migration-types';
 
 export class MigrateTestDefinitionKeyToString1731582748663 implements IrreversibleMigration {
-	withFKsDisabled = true as const;
+	transaction = false as const;
 
 	async up(context: MigrationContext) {
 		const { queryRunner, tablePrefix } = context;

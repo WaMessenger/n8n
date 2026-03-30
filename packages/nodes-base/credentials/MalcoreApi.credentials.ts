@@ -8,7 +8,7 @@ import type {
 export class MalcoreApi implements ICredentialType {
 	name = 'malcoreApi';
 
-	displayName = 'Malcore API';
+	displayName = 'MalcoreAPI';
 
 	documentationUrl = 'malcore';
 

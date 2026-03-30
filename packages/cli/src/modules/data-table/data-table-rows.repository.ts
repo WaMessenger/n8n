@@ -22,7 +22,6 @@ import {
 	DataTableInsertRowsResult,
 	DataTableRowReturnWithState,
 	DataTableRawRowReturn,
-	UserError,
 } from 'n8n-workflow';
 
 import { DataTableColumn } from './data-table-column.entity';
@@ -31,7 +30,6 @@ import {
 	escapeLikeSpecials,
 	extractInsertedIds,
 	extractReturningData,
-	isValidColumnName,
 	normalizeRows,
 	normalizeValueForDatabase,
 	quoteIdentifier,
@@ -52,6 +50,7 @@ type QueryBuilder = SelectQueryBuilder<any>;
  *
  * Why the crazy backslashes:
  * - Postgres/SQLite/Oracle/SQL Server: `ESCAPE '\'` is written as-is.
+ * - MySQL/MariaDB: the SQL literal itself requires two backslashes (`'\\'`) to mean one.
  */
 function getConditionAndParams(
 	filter: DataTableFilter['filters'][number],
@@ -102,6 +101,14 @@ function getConditionAndParams(
 				return [`${columnRef} GLOB :${paramName}`, { [paramName]: globValue }];
 			}
 
+			if (['mysql', 'mariadb'].includes(dbType)) {
+				const escapedValue = escapeLikeSpecials(value as string);
+				return [
+					`${columnRef} LIKE BINARY :${paramName} ESCAPE '\\\\'`,
+					{ [paramName]: escapedValue },
+				];
+			}
+
 			// PostgreSQL: LIKE is case-sensitive
 			if (dbType === 'postgres') {
 				const escapedValue = escapeLikeSpecials(value as string);
@@ -117,6 +124,14 @@ function getConditionAndParams(
 				const escapedValue = escapeLikeSpecials(value as string);
 				return [
 					`UPPER(${columnRef}) LIKE UPPER(:${paramName}) ESCAPE '\\'`,
+					{ [paramName]: escapedValue },
+				];
+			}
+
+			if (['mysql', 'mariadb'].includes(dbType)) {
+				const escapedValue = escapeLikeSpecials(value as string);
+				return [
+					`UPPER(${columnRef}) LIKE UPPER(:${paramName}) ESCAPE '\\\\'`,
 					{ [paramName]: escapedValue },
 				];
 			}
@@ -215,7 +230,7 @@ export class DataTableRowsRepository {
 		return await withTransaction(this.dataSource.manager, trx, async (em) => {
 			const inserted: Array<Pick<DataTableRowReturn, 'id'>> = [];
 			const dbType = this.dataSource.options.type;
-			const useReturning = dbType === 'postgres';
+			const useReturning = dbType === 'postgres' || dbType === 'mariadb';
 
 			const table = toTableName(dataTableId);
 			const escapedColumns = columns.map((c) => this.dataSource.driver.escape(c.name));
@@ -624,6 +639,7 @@ export class DataTableRowsRepository {
 		const dbType = this.dataSource.options.type;
 		const searchTerm = rawSearch.includes('%') ? rawSearch : `%${rawSearch}%`;
 		const isSqlite = ['sqlite', 'sqlite-pooled'].includes(dbType);
+		const isMy = ['mysql', 'mariadb'].includes(dbType);
 		const isPg = dbType === 'postgres';
 
 		const allColumnNames: string[] = columns.map((c) => c.name);
@@ -636,6 +652,11 @@ export class DataTableRowsRepository {
 			const colRef = `${tableRefQuoted}.${quoteIdentifier(col, dbType)}`;
 			if (isSqlite) {
 				conditions.push(`UPPER(CAST(${colRef} AS TEXT)) LIKE UPPER(:search) ESCAPE '\\'`);
+				continue;
+			}
+
+			if (isMy) {
+				conditions.push(`UPPER(CAST(${colRef} AS CHAR)) LIKE UPPER(:search) ESCAPE '\\\\'`);
 				continue;
 			}
 
@@ -691,8 +712,6 @@ export class DataTableRowsRepository {
 
 	private applySortingByField(query: QueryBuilder, field: string, direction: 'DESC' | 'ASC'): void {
 		const dbType = this.dataSource.options.type;
-		if (!isValidColumnName(field)) throw new UserError('Incorrect column format');
-
 		const quotedField = `${quoteIdentifier('dataTable', dbType)}.${quoteIdentifier(field, dbType)}`;
 		query.orderBy(quotedField, direction);
 	}

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, useCssModule } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useCssModule } from 'vue';
 import { type ActionDropdownItem, N8nActionDropdown } from '@n8n/design-system';
 import type { WorkflowDataUpdate } from '@n8n/rest-api-client';
 import { useToast } from '@/app/composables/useToast';
@@ -11,6 +11,7 @@ import {
 	DUPLICATE_MODAL_KEY,
 	IMPORT_WORKFLOW_URL_MODAL_KEY,
 	WORKFLOW_SETTINGS_MODAL_KEY,
+	WORKFLOW_HISTORY_VERSION_UNPUBLISH,
 	WORKFLOW_SHARE_MODAL_KEY,
 	EnterpriseEditionFeature,
 	WORKFLOW_DESCRIPTION_MODAL_KEY,
@@ -21,24 +22,25 @@ import { useProjectsStore } from '@/features/collaboration/projects/projects.sto
 import { useSourceControlStore } from '@/features/integrations/sourceControl.ee/sourceControl.store';
 import type { PermissionsRecord } from '@n8n/permissions';
 import { useUIStore } from '@/app/stores/ui.store';
+import { PROJECT_MOVE_RESOURCE_MODAL } from '@/features/collaboration/projects/projects.constants';
+import { ResourceType } from '@/features/collaboration/projects/projects.utils';
 import type { IWorkflowToShare, IWorkflowDb } from '@/Interface';
 import { telemetry } from '@/app/plugins/telemetry';
 import router from '@/app/router';
 import { sanitizeFilename } from '@n8n/utils';
 import saveAs from 'file-saver';
 import { nodeViewEventBus } from '@/app/event-bus';
-import type { FolderShortInfo, WorkflowListEventMap } from '@/features/core/folders/folders.types';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
+import type { FolderShortInfo } from '@/features/core/folders/folders.types';
+import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useRootStore } from '@n8n/stores/useRootStore';
 import { useTagsStore } from '@/features/shared/tags/tags.store';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import { useUsersStore } from '@/features/settings/users/users.store';
 import { useTelemetry } from '@/app/composables/useTelemetry';
 import { useWorkflowHelpers } from '@/app/composables/useWorkflowHelpers';
+import { useWorkflowActivate } from '@/app/composables/useWorkflowActivate';
 import { getWorkflowId } from '@/app/components/MainHeader/utils';
 import { useCollaborationStore } from '@/features/collaboration/collaboration/collaboration.store';
-import { ResourceType } from '@/features/collaboration/projects/projects.utils';
-import { useMoveResourceToProjectToast } from '@/features/collaboration/projects/composables/useMoveResourceToProjectToast';
 
 const props = defineProps<{
 	workflowPermissions: PermissionsRecord['workflow'];
@@ -46,8 +48,9 @@ const props = defineProps<{
 	isArchived: IWorkflowDb['isArchived'];
 	id: IWorkflowDb['id'];
 	name: IWorkflowDb['name'];
-	tags: readonly string[];
+	tags: IWorkflowDb['tags'];
 	currentFolder?: FolderShortInfo;
+	meta: IWorkflowDb['meta'];
 }>();
 
 const importFileRef = ref<HTMLInputElement | undefined>();
@@ -57,7 +60,7 @@ const route = useRoute();
 const projectsStore = useProjectsStore();
 const sourceControlStore = useSourceControlStore();
 const collaborationStore = useCollaborationStore();
-const workflowsListStore = useWorkflowsListStore();
+const workflowsStore = useWorkflowsStore();
 const uiStore = useUIStore();
 const $style = useCssModule();
 const rootStore = useRootStore();
@@ -65,8 +68,8 @@ const tagsStore = useTagsStore();
 const settingsStore = useSettingsStore();
 const usersStore = useUsersStore();
 const workflowHelpers = useWorkflowHelpers();
-const moveWorkflowEventBus = createEventBus<WorkflowListEventMap>();
-const { showMoveToProjectToast } = useMoveResourceToProjectToast();
+const workflowActivate = useWorkflowActivate();
+const changeOwnerEventBus = createEventBus();
 const workflowTelemetry = useTelemetry();
 
 const onWorkflowPage = computed(() => {
@@ -82,6 +85,8 @@ const onExecutionsTab = computed(() => {
 });
 
 const collaborationReadOnly = computed(() => collaborationStore.shouldBeReadOnly);
+
+const activeVersion = computed(() => workflowsStore.workflow.activeVersion);
 
 const isSharingEnabled = computed(
 	() => settingsStore.isEnterpriseFeatureEnabled[EnterpriseEditionFeature.Sharing],
@@ -122,7 +127,7 @@ const workflowMenuItems = computed<Array<ActionDropdownItem<WORKFLOW_MENU_ACTION
 		},
 	];
 
-	if (isSharingEnabled.value && props.workflowPermissions.share) {
+	if (isSharingEnabled.value) {
 		actions.push({
 			id: WORKFLOW_MENU_ACTIONS.SHARE,
 			label: locale.baseText('workflowDetails.share'),
@@ -200,6 +205,14 @@ const workflowMenuItems = computed<Array<ActionDropdownItem<WORKFLOW_MENU_ACTION
 		disabled: !onWorkflowPage.value || props.isNewWorkflow,
 	});
 
+	if (activeVersion.value && props.workflowPermissions.publish && !collaborationReadOnly.value) {
+		actions.push({
+			id: WORKFLOW_MENU_ACTIONS.UNPUBLISH,
+			label: locale.baseText('menuActions.unpublish'),
+			disabled: !onWorkflowPage.value,
+		});
+	}
+
 	if (
 		(props.workflowPermissions.delete === true &&
 			!collaborationReadOnly.value &&
@@ -233,13 +246,45 @@ const workflowMenuItems = computed<Array<ActionDropdownItem<WORKFLOW_MENU_ACTION
 	return actions;
 });
 
+function onUnpublishWorkflow() {
+	const workflowId = getWorkflowId(props.id, route.params.name);
+
+	if (!workflowId || !activeVersion.value) {
+		toast.showMessage({
+			title: locale.baseText('workflowHistory.action.unpublish.notAvailable'),
+			type: 'warning',
+		});
+		return;
+	}
+
+	const unpublishEventBus = createEventBus();
+	unpublishEventBus.once('unpublish', async () => {
+		const success = await workflowActivate.unpublishWorkflowFromHistory(workflowId);
+		uiStore.closeModal(WORKFLOW_HISTORY_VERSION_UNPUBLISH);
+		if (success) {
+			toast.showMessage({
+				title: locale.baseText('workflowHistory.action.unpublish.success.title'),
+				type: 'success',
+			});
+		}
+	});
+
+	uiStore.openModalWithData({
+		name: WORKFLOW_HISTORY_VERSION_UNPUBLISH,
+		data: {
+			versionName: activeVersion.value.name,
+			eventBus: unpublishEventBus,
+		},
+	});
+}
+
 async function onWorkflowMenuSelect(action: WORKFLOW_MENU_ACTIONS): Promise<void> {
 	switch (action) {
 		case WORKFLOW_MENU_ACTIONS.EDIT_DESCRIPTION: {
 			const workflowId = getWorkflowId(props.id, route.params.name);
 			if (!workflowId) return;
 
-			const workflowDescription = workflowsListStore.getWorkflowById(workflowId).description;
+			const workflowDescription = workflowsStore.getWorkflowById(workflowId).description;
 			uiStore.openModalWithData({
 				name: WORKFLOW_DESCRIPTION_MODAL_KEY,
 				data: {
@@ -271,7 +316,7 @@ async function onWorkflowMenuSelect(action: WORKFLOW_MENU_ACTIONS): Promise<void
 			const exportData: IWorkflowToShare = {
 				...data,
 				meta: {
-					...data.meta,
+					...props.meta,
 					instanceId: rootStore.instanceId,
 				},
 				tags: (tags ?? []).map((tagId) => {
@@ -360,40 +405,38 @@ async function onWorkflowMenuSelect(action: WORKFLOW_MENU_ACTIONS): Promise<void
 			if (!workflowId) {
 				return;
 			}
-			const workflow = workflowsListStore.workflowsById[workflowId];
+			changeOwnerEventBus.once(
+				'resource-moved',
+				async () => await router.push({ name: VIEWS.WORKFLOWS }),
+			);
 
-			const navigateAway = async () => await router.push({ name: VIEWS.WORKFLOWS });
-			moveWorkflowEventBus.once('workflow-transferred', async (event) => {
-				await navigateAway();
-				showMoveToProjectToast({
+			uiStore.openModalWithData({
+				name: PROJECT_MOVE_RESOURCE_MODAL,
+				data: {
+					resource: workflowsStore.workflowsById[workflowId],
 					resourceType: ResourceType.Workflow,
 					resourceTypeLabel: locale.baseText('generic.workflow').toLowerCase(),
-					resourceName: event.source.workflow.name,
-					targetProject: event.toast.targetProject,
-					targetProjectName: event.toast.targetProjectName,
-					destinationFolderId: event.destination.parentFolder.id,
-					shareUsedCredentials: event.toast.shareUsedCredentials,
-					areAllUsedCredentialsShareable: event.toast.areAllUsedCredentialsShareable,
-				});
-			});
-
-			uiStore.openMoveToFolderModal(
-				'workflow',
-				{
-					id: workflow.id,
-					name: workflow.name,
-					parentFolderId: props.currentFolder?.id,
-					sharedWithProjects: workflow.sharedWithProjects,
-					homeProjectId: workflow.homeProject?.id,
+					eventBus: changeOwnerEventBus,
 				},
-				moveWorkflowEventBus,
-			);
+			});
+			break;
+		}
+		case WORKFLOW_MENU_ACTIONS.UNPUBLISH: {
+			onUnpublishWorkflow();
 			break;
 		}
 		default:
 			break;
 	}
 }
+
+onMounted(() => {
+	nodeViewEventBus.on('unpublishWorkflow', onUnpublishWorkflow);
+});
+
+onBeforeUnmount(() => {
+	nodeViewEventBus.off('unpublishWorkflow', onUnpublishWorkflow);
+});
 
 defineExpose({
 	importFileRef,

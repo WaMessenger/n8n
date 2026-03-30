@@ -8,7 +8,10 @@ import {
 	type INodeTypeDescription,
 } from 'n8n-workflow';
 
-import { MemoryVectorStoreManager, processDocuments, type N8nJsonLoader } from '@n8n/ai-utilities';
+import type { N8nJsonLoader } from '@utils/N8nJsonLoader';
+
+import { MemoryVectorStoreManager } from '../shared/MemoryManager/MemoryVectorStoreManager';
+import { processDocuments } from '../shared/processDocuments';
 
 // This node is deprecated. Use VectorStoreInMemory instead.
 export class VectorStoreInMemoryInsert implements INodeType {

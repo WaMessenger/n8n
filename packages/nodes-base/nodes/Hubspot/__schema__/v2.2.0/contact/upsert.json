@@ -1,9 +1,6 @@
 {
     "type": "object",
     "properties": {
-        "error": {
-            "type": "string"
-        },
         "isNew": {
             "type": "boolean"
         },
@@ -11,5 +8,5 @@
             "type": "integer"
         }
     },
-    "version": 2
+    "version": 1
 }

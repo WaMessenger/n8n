@@ -147,10 +147,7 @@ export const projectsRoutes: RouteRecordRaw[] = [
 										const project = useProjectsStore().myProjects.find(
 											(p) => p.id === options?.to.params.projectId,
 										);
-										const permissions = getResourcePermissions(project?.scopes);
-										return (
-											!!permissions.project.update || !!permissions.externalSecretsProvider.read
-										);
+										return !!getResourcePermissions(project?.scopes).project.update;
 									},
 								},
 							},

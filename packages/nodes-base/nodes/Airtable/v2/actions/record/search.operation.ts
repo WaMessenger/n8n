@@ -7,7 +7,7 @@ import type {
 
 import { generatePairedItemData, updateDisplayOptions } from '../../../../../utils/utilities';
 import type { IRecord } from '../../helpers/interfaces';
-import { legacyFlattenOutput } from '../../helpers/utils';
+import { flattenOutput } from '../../helpers/utils';
 import { apiRequest, apiRequestAllItems, downloadRecordAttachments } from '../../transport';
 import { viewRLC } from '../common.descriptions';
 
@@ -210,19 +210,14 @@ export async function execute(
 					options.downloadFields as string[],
 					fallbackPairedItems || [{ item: i }],
 				);
-				returnData.push(
-					...itemWithAttachments.map((item) => ({
-						...item,
-						json: legacyFlattenOutput(item.json, nodeVersion),
-					})),
-				);
+				returnData.push(...itemWithAttachments);
 				continue;
 			}
 
 			let records = responseData.records;
 
 			records = (records as IDataObject[]).map((record) => ({
-				json: legacyFlattenOutput(record, nodeVersion),
+				json: flattenOutput(record),
 			})) as INodeExecutionData[];
 
 			const itemData = fallbackPairedItems || [{ item: i }];

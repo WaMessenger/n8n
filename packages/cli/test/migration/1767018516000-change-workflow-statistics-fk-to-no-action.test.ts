@@ -14,7 +14,7 @@ const MIGRATION_NAME = 'ChangeWorkflowStatisticsFKToNoAction1767018516000';
 
 /**
  * Generate parameter placeholders for a given context and count.
- * PostgreSQL uses $1, $2, ... while SQLite use ?
+ * PostgreSQL uses $1, $2, ... while MySQL/SQLite use ?
  */
 function getParamPlaceholders(context: TestMigrationContext, count: number): string {
 	if (context.isPostgres) {
@@ -34,19 +34,11 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 	let dataSource: DataSource;
 
 	beforeAll(async () => {
-		// Initialize DB connection
+		// Initialize DB connection without running migrations
 		const dbConnection = Container.get(DbConnection);
 		await dbConnection.init();
 
 		dataSource = Container.get(DataSource);
-	});
-
-	beforeEach(async () => {
-		// Clear database before each test to ensure isolation
-		// Note: Migration tests must run sequentially (maxWorkers: 1) to avoid conflicts
-		const context = createTestMigrationContext(dataSource);
-		await context.queryRunner.clearDatabase();
-		await context.queryRunner.release();
 
 		// Run migrations up to (but not including) target migration
 		await initDbUpToMigration(MIGRATION_NAME);
@@ -77,19 +69,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const versionIdColumn = context.escape.columnName('versionId');
 
 		const versionId = nanoid();
-		await context.runQuery(
-			`INSERT INTO ${tableName} (${idColumn}, ${nameColumn}, ${activeColumn}, ${nodesColumn}, ${connectionsColumn}, ${createdAtColumn}, ${updatedAtColumn}, ${triggerCountColumn}, ${versionIdColumn}) VALUES (:id, :name, :active, :nodes, :connections, :createdAt, :updatedAt, :triggerCount, :versionId)`,
-			{
-				id: workflowId,
-				name: workflowName,
-				active: false,
-				nodes: '[]',
-				connections: '{}',
-				createdAt: new Date(),
-				updatedAt: new Date(),
-				triggerCount: 0,
-				versionId,
-			},
+		const placeholders = getParamPlaceholders(context, 9);
+		await context.queryRunner.query(
+			`INSERT INTO ${tableName} (${idColumn}, ${nameColumn}, ${activeColumn}, ${nodesColumn}, ${connectionsColumn}, ${createdAtColumn}, ${updatedAtColumn}, ${triggerCountColumn}, ${versionIdColumn}) VALUES (${placeholders})`,
+			[workflowId, workflowName, false, '[]', '{}', new Date(), new Date(), 0, versionId],
 		);
 	}
 
@@ -109,9 +92,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const latestEventColumn = context.escape.columnName('latestEvent');
 		const rootCountColumn = context.escape.columnName('rootCount');
 
-		await context.runQuery(
-			`INSERT INTO ${tableName} (${workflowIdColumn}, ${nameColumn}, ${countColumn}, ${latestEventColumn}, ${rootCountColumn}) VALUES (:workflowId, :name, :count, :latestEvent, :rootCount)`,
-			{ workflowId, name, count, latestEvent: new Date(), rootCount: 0 },
+		const placeholders = getParamPlaceholders(context, 5);
+		await context.queryRunner.query(
+			`INSERT INTO ${tableName} (${workflowIdColumn}, ${nameColumn}, ${countColumn}, ${latestEventColumn}, ${rootCountColumn}) VALUES (${placeholders})`,
+			[workflowId, name, count, new Date(), 0],
 		);
 	}
 
@@ -133,9 +117,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const rootCountColumn = context.escape.columnName('rootCount');
 		const workflowNameColumn = context.escape.columnName('workflowName');
 
-		await context.runQuery(
-			`INSERT INTO ${tableName} (${workflowIdColumn}, ${nameColumn}, ${countColumn}, ${latestEventColumn}, ${rootCountColumn}, ${workflowNameColumn}) VALUES (:workflowId, :name, :count, :latestEvent, :rootCount, :workflowName)`,
-			{ workflowId, name, count, latestEvent: new Date(), rootCount: 0, workflowName },
+		const placeholders = getParamPlaceholders(context, 6);
+		await context.queryRunner.query(
+			`INSERT INTO ${tableName} (${workflowIdColumn}, ${nameColumn}, ${countColumn}, ${latestEventColumn}, ${rootCountColumn}, ${workflowNameColumn}) VALUES (${placeholders})`,
+			[workflowId, name, count, new Date(), 0, workflowName],
 		);
 	}
 
@@ -153,12 +138,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const nameColumn = context.escape.columnName('name');
 		const countColumn = context.escape.columnName('count');
 
-		// Cast count to integer for consistent return type
-		const countSelect = context.isPostgres ? `${countColumn}::int` : countColumn;
-
-		return await context.runQuery(
-			`SELECT ${workflowIdColumn}, ${nameColumn}, ${countSelect} as ${countColumn} FROM ${tableName} WHERE ${workflowIdColumn} = :workflowId`,
-			{ workflowId },
+		const placeholder = getParamPlaceholder(context);
+		return await context.queryRunner.query(
+			`SELECT ${workflowIdColumn} as "workflowId", ${nameColumn} as "name", ${countColumn} as "count" FROM ${tableName} WHERE ${workflowIdColumn} = ${placeholder}`,
+			[workflowId],
 		);
 	}
 
@@ -177,12 +160,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const countColumn = context.escape.columnName('count');
 		const workflowNameColumn = context.escape.columnName('workflowName');
 
-		// Cast count to integer for consistent return type
-		const countSelect = context.isPostgres ? `${countColumn}::int` : countColumn;
-
-		return await context.runQuery(
-			`SELECT ${workflowIdColumn}, ${nameColumn}, ${countSelect} as ${countColumn}, ${workflowNameColumn} FROM ${tableName} WHERE ${workflowIdColumn} = :workflowId`,
-			{ workflowId },
+		const placeholder = getParamPlaceholder(context);
+		return await context.queryRunner.query(
+			`SELECT ${workflowIdColumn} as "workflowId", ${nameColumn} as "name", ${countColumn} as "count", ${workflowNameColumn} as "workflowName" FROM ${tableName} WHERE ${workflowIdColumn} = ${placeholder}`,
+			[workflowId],
 		);
 	}
 
@@ -201,12 +182,10 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 		const countColumn = context.escape.columnName('count');
 		const workflowNameColumn = context.escape.columnName('workflowName');
 
-		// Cast count to integer for consistent return type
-		const countSelect = context.isPostgres ? `${countColumn}::int` : countColumn;
-
-		return await context.runQuery(
-			`SELECT ${workflowIdColumn}, ${nameColumn}, ${countSelect} as ${countColumn}, ${workflowNameColumn} FROM ${tableName} WHERE ${nameColumn} = :name`,
-			{ name },
+		const placeholder = getParamPlaceholder(context);
+		return await context.queryRunner.query(
+			`SELECT ${workflowIdColumn} as "workflowId", ${nameColumn} as "name", ${countColumn} as "count", ${workflowNameColumn} as "workflowName" FROM ${tableName} WHERE ${nameColumn} = ${placeholder}`,
+			[name],
 		);
 	}
 
@@ -442,7 +421,9 @@ describe('ChangeWorkflowStatisticsFKToNoAction Migration', () => {
 	});
 
 	it('should delete orphaned statistics during rollback before restoring FK constraint', async () => {
-		// Run the migration first (beforeEach only runs up to, not including, the target migration)
+		// The database is already in post-migration state from the previous test
+		// We need to rollback first, then run the migration again
+		await undoLastSingleMigration();
 		await runSingleMigration(MIGRATION_NAME);
 
 		// Create context AFTER migration runs

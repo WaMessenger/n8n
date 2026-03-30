@@ -3,16 +3,8 @@ import type { StoryFn } from '@storybook/vue3-vite';
 import InlineTextEdit from './InlineTextEdit.vue';
 
 export default {
-	title: 'Core/InlineTextEdit',
+	title: 'Atoms/InlineTextEdit',
 	component: InlineTextEdit,
-
-	parameters: {
-		docs: {
-			description: {
-				component: 'An in-place text editor that toggles between read and edit modes.',
-			},
-		},
-	},
 };
 
 const Template: StoryFn = (args, { argTypes }) => ({

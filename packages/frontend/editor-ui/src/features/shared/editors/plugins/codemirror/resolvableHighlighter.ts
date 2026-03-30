@@ -64,10 +64,7 @@ const coloringStateField = StateField.define<DecorationSet>({
 	},
 	update(colorings, transaction) {
 		try {
-			if (!transaction.changes.empty) {
-				colorings = Decoration.none;
-			}
-			colorings = colorings.map(transaction.changes);
+			colorings = colorings.map(transaction.changes); // recalculate positions for new doc
 
 			for (const txEffect of transaction.effects) {
 				if (txEffect.is(coloringStateEffects.removeColorEffect)) {

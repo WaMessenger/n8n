@@ -2,8 +2,13 @@
     "type": "object",
     "properties": {
         "name": {
-            "type": "string"
+            "type": "object",
+            "properties": {
+                "S": {
+                    "type": "string"
+                }
+            }
         }
     },
-    "version": 3
+    "version": 2
 }

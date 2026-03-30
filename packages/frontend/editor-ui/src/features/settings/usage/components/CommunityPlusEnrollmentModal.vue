@@ -150,10 +150,15 @@ const confirm = async () => {
 				</N8nText>
 			</div>
 			<div :class="$style.buttons">
-				<N8nButton variant="ghost" :class="$style.skip" :disabled="isLoading" @click="closeModal">{{
-					i18n.baseText('communityPlusModal.button.skip')
-				}}</N8nButton>
-				<N8nButton :disabled="!valid || isLoading" variant="solid" @click="confirm">
+				<N8nButton
+					:class="$style.skip"
+					type="secondary"
+					text
+					:disabled="isLoading"
+					@click="closeModal"
+					>{{ i18n.baseText('communityPlusModal.button.skip') }}</N8nButton
+				>
+				<N8nButton :disabled="!valid || isLoading" type="primary" @click="confirm">
 					{{ i18n.baseText('communityPlusModal.button.confirm') }}
 				</N8nButton>
 			</div>
@@ -192,5 +197,9 @@ const confirm = async () => {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+}
+
+.skip {
+	padding: 0;
 }
 </style>

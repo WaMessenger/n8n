@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { Z } from 'zod-class';
 
-import { Z } from '../../zod-class';
-
-// Only support JWT token-based invites (tamper-proof)
+// Support both legacy format (inviterId + inviteeId) and new JWT format (token)
+// All fields are optional at the schema level, but validation ensures either token OR (inviterId AND inviteeId) are provided
 const resolveSignupTokenShape = {
-	token: z.string().min(1, 'Token is required'),
+	inviterId: z.string().uuid().optional(),
+	inviteeId: z.string().uuid().optional(),
+	token: z.string().optional(),
 };
 
 export class ResolveSignupTokenQueryDto extends Z.class(resolveSignupTokenShape) {}

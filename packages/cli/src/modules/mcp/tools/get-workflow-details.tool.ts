@@ -1,4 +1,5 @@
 import type { User } from '@n8n/db';
+import { UserError } from 'n8n-workflow';
 import z from 'zod';
 
 import { SUPPORTED_MCP_TRIGGERS, USER_CALLED_MCP_TOOL_EVENT } from '../mcp.constants';
@@ -9,7 +10,6 @@ import type {
 } from '../mcp.types';
 import { workflowDetailsOutputSchema } from './schemas';
 import { getTriggerDetails, type WebhookEndpoints } from './webhook-utils';
-import { getMcpWorkflow } from './workflow-validation.utils';
 
 import type { CredentialsService } from '@/credentials/credentials.service';
 import type { ProjectService } from '@/services/project.service.ee';
@@ -52,7 +52,7 @@ export const createWorkflowDetailsTool = (
 				openWorldHint: false, // Works with internal n8n data only
 			},
 		},
-		handler: async ({ workflowId }: { workflowId: string }) => {
+		handler: async ({ workflowId }) => {
 			const parameters = { workflowId };
 			const telemetryPayload: UserCalledMCPToolEventPayload = {
 				user_id: user.id,
@@ -111,13 +111,15 @@ export async function getWorkflowDetails(
 	projectService: ProjectService,
 	{ workflowId }: { workflowId: string },
 ): Promise<WorkflowDetailsResult> {
-	const workflow = await getMcpWorkflow(
+	const workflow = await workflowFinderService.findWorkflowForUser(
 		workflowId,
 		user,
 		['workflow:read'],
-		workflowFinderService,
 		{ includeActiveVersion: true },
 	);
+	if (!workflow || workflow.isArchived || !workflow.settings?.availableInMCP) {
+		throw new UserError('Workflow not found');
+	}
 
 	// Compute user scopes for this workflow
 	const projectRelations = await projectService.getProjectRelationsForUser(user);
@@ -125,17 +127,8 @@ export async function getWorkflowDetails(
 	const scopes = workflowWithScopes.scopes ?? [];
 	const canExecute = scopes.includes('workflow:execute');
 
-	const nodes = workflow.nodes ?? [];
-	const connections = workflow.connections ?? {};
-	const activeVersion =
-		workflow.activeVersionId && workflow.activeVersion
-			? {
-					nodes: (workflow.activeVersion.nodes ?? []).map(
-						({ credentials: _credentials, ...node }) => node,
-					),
-					connections: workflow.activeVersion.connections ?? {},
-				}
-			: null;
+	const nodes = workflow.activeVersion?.nodes ?? [];
+	const connections = workflow.activeVersion?.connections ?? {};
 
 	const supportedTriggers = Object.keys(SUPPORTED_MCP_TRIGGERS);
 	const triggers = nodes.filter(
@@ -156,14 +149,12 @@ export async function getWorkflowDetails(
 		active: workflow.activeVersionId !== null,
 		isArchived: workflow.isArchived,
 		versionId: workflow.versionId,
-		activeVersionId: workflow.activeVersionId,
 		triggerCount: workflow.triggerCount,
 		createdAt: workflow.createdAt.toISOString(),
 		updatedAt: workflow.updatedAt.toISOString(),
 		settings: workflow.settings ?? null,
 		connections,
 		nodes: nodes.map(({ credentials: _credentials, ...node }) => node),
-		activeVersion,
 		tags: (workflow.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name })),
 		meta: workflow.meta ?? null,
 		parentFolderId: workflow.parentFolder?.id ?? null,

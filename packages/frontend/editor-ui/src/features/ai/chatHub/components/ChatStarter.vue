@@ -125,7 +125,7 @@ function handleUpgradeClick() {
 
 			<div :class="$style.buttonGroup">
 				<N8nButton
-					variant="solid"
+					type="primary"
 					size="medium"
 					icon="plus"
 					data-test-id="welcome-start-new-chat"
@@ -150,7 +150,7 @@ function handleUpgradeClick() {
 						</I18nT>
 					</template>
 					<N8nButton
-						variant="subtle"
+						type="secondary"
 						size="medium"
 						icon="users"
 						:disabled="isInviteDisabled"

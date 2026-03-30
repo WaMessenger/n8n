@@ -8,7 +8,7 @@ import type {
 export class HuggingFaceApi implements ICredentialType {
 	name = 'huggingFaceApi';
 
-	displayName = 'Hugging Face API';
+	displayName = 'HuggingFaceApi';
 
 	documentationUrl = 'huggingface';
 

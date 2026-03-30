@@ -14,7 +14,7 @@ interface StoryArgs {
 }
 
 export default {
-	title: 'Tables/TableHeaderControlsButton',
+	title: 'Modules/TableHeaderControlsButton',
 	component: TableHeaderControlsButton,
 };
 

@@ -15,7 +15,7 @@ type GenericMeta<C> = Omit<Meta<C>, 'component'> & {
 };
 
 const meta = {
-	title: 'Experimental/DropdownMenu',
+	title: 'Components v2/DropdownMenu',
 	component: DropdownMenu,
 	parameters: {
 		docs: {

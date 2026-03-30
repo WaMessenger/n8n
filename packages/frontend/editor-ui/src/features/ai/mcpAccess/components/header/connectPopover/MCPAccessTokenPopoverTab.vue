@@ -37,11 +37,15 @@ const connectionString = computed(() => {
 {
   "mcpServers": {
     "n8n-mcp": {
-      "type": "http",
-      "url": "${props.serverUrl}",
-      "headers": {
-        "Authorization": "Bearer ${apiKeyText.value}"
-      }
+      "command": "npx",
+      "args": [
+        "-y",
+        "supergateway",
+        "--streamableHttp",
+        "${props.serverUrl}",
+        "--header",
+        "authorization:Bearer ${apiKeyText.value}"
+      ]
     }
   }
 }
@@ -143,9 +147,9 @@ onMounted(async () => {
 						:show-after="MCP_TOOLTIP_DELAY"
 					>
 						<N8nButton
-							variant="subtle"
-							iconOnly
+							type="tertiary"
 							icon="refresh-cw"
+							:square="true"
 							:disabled="keyRotating"
 							@click="rotateKey"
 						/>
@@ -167,9 +171,9 @@ onMounted(async () => {
 				>
 					<N8nButton
 						v-if="isSupported && !loadingApiKey && !keyRotating"
-						variant="subtle"
-						iconOnly
+						type="tertiary"
 						:icon="copied ? 'check' : 'copy'"
+						:square="true"
 						:class="$style['copy-json-button']"
 						data-test-id="mcp-json-copy-button"
 						@click="handleConnectionStringCopy"

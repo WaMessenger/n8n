@@ -1,0 +1,39 @@
+get:
+  x-eov-operation-id: getUserProjects
+  x-eov-operation-handler: v1/handlers/users/users.handler.ee
+  tags:
+    - User
+  summary: Get user projects
+  description: Retrieve all projects for a specific user by ID or email.
+  parameters:
+    - $ref: '../schemas/parameters/userIdentifier.yml'
+  responses:
+    '200':
+      description: Operation successful.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              userId:
+                type: string
+              data:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    projectId:
+                      type: string
+                    name:
+                      type: string
+                      nullable: true
+                    type:
+                      type: string
+                      nullable: true
+                    role:
+                      type: string
+                      nullable: true
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

@@ -1,6 +1,6 @@
 import { SerpAPI } from '@langchain/community/tools/serpapi';
-import { logWrapper, getConnectionHintNoticeField } from '@n8n/ai-utilities';
-
+import { logWrapper } from '@utils/logWrapper';
+import { getConnectionHintNoticeField } from '@utils/sharedFields';
 import {
 	type IExecuteFunctions,
 	NodeConnectionTypes,

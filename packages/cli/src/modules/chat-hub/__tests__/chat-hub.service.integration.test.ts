@@ -1,20 +1,19 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import type { ChatHubExecutionEnd, ChatHubStreamError } from '@n8n/api-types';
 import { mockInstance, testDb, testModules, createActiveWorkflow } from '@n8n/backend-test-utils';
 import type { User, CredentialsEntity } from '@n8n/db';
 import { ExecutionRepository, SettingsRepository } from '@n8n/db';
 import { Container } from '@n8n/di';
+import { EventEmitter } from 'events';
+import type { Response } from 'express';
 import { mock } from 'jest-mock-extended';
 import { InstanceSettings, BinaryDataService, Cipher } from 'n8n-core';
 import {
 	CHAT_TRIGGER_NODE_TYPE,
 	CHAT_NODE_TYPE,
-	MEMORY_MANAGER_NODE_TYPE,
 	createRunExecutionData,
 	NodeOperationError,
 	type INode,
 	type IRun,
-	type IWorkflowBase,
 } from 'n8n-workflow';
 
 import { saveCredential } from '@test-integration/db/credentials';
@@ -23,19 +22,16 @@ import { retryUntil } from '@test-integration/retry-until';
 
 import { ActiveExecutions } from '../../../active-executions';
 import { ChatExecutionManager } from '../../../chat/chat-execution-manager';
-import { ExecutionPersistence } from '../../../executions/execution-persistence';
-import { Push } from '../../../push';
 import { WorkflowExecutionService } from '../../../workflows/workflow-execution.service';
 import { ChatHubAgentRepository } from '../chat-hub-agent.repository';
-import { ChatHubExecutionWatcherService } from '../chat-hub-execution-watcher.service';
+import * as chatHubConstants from '../chat-hub.constants';
+import { STREAM_CLOSE_TIMEOUT } from '../chat-hub.constants';
 import { ChatHubService } from '../chat-hub.service';
 import { ChatHubMessageRepository } from '../chat-message.repository';
 import { ChatHubSessionRepository } from '../chat-session.repository';
 
 mockInstance(BinaryDataService);
 mockInstance(WorkflowExecutionService);
-const mockPush = mockInstance(Push);
-mockPush.sendToUsers.mockReturnValue(undefined);
 const mockCipher = mockInstance(Cipher);
 mockCipher.encrypt.mockReturnValue('encrypted-metadata');
 
@@ -49,7 +45,6 @@ beforeEach(async () => {
 		'ChatHubMessage',
 		'ChatHubSession',
 		'ChatHubAgent',
-		'ChatHubTool',
 		'ExecutionEntity',
 		'WorkflowEntity',
 		'SharedCredentials',
@@ -67,7 +62,6 @@ describe('chatHub', () => {
 	let sessionsRepository: ChatHubSessionRepository;
 	let agentRepository: ChatHubAgentRepository;
 	let executionRepository: ExecutionRepository;
-	let executionPersistence: ExecutionPersistence;
 	let instanceSettings: InstanceSettings;
 	let settingsRepository: SettingsRepository;
 
@@ -80,7 +74,6 @@ describe('chatHub', () => {
 		sessionsRepository = Container.get(ChatHubSessionRepository);
 		agentRepository = Container.get(ChatHubAgentRepository);
 		executionRepository = Container.get(ExecutionRepository);
-		executionPersistence = Container.get(ExecutionPersistence);
 		instanceSettings = Container.get(InstanceSettings);
 		settingsRepository = Container.get(SettingsRepository);
 	});
@@ -107,24 +100,28 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			const session2 = await sessionsRepository.createChatSession({
 				id: crypto.randomUUID(),
 				ownerId: member.id,
 				title: 'session 2',
 				lastMessageAt: new Date('2025-01-02T00:00:00Z'),
+				tools: [],
 			});
 			const session3 = await sessionsRepository.createChatSession({
 				id: crypto.randomUUID(),
 				ownerId: member.id,
 				title: 'session 3',
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+				tools: [],
 			});
 			await sessionsRepository.createChatSession({
 				id: crypto.randomUUID(),
 				ownerId: admin.id,
 				title: 'admin session',
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+				tools: [],
 			});
 
 			const conversations = await chatHubService.getConversations(member.id, 20);
@@ -145,6 +142,7 @@ describe('chatHub', () => {
 				provider: 'openai',
 				model: 'gpt-4',
 				credentialId: null,
+				tools: [],
 			});
 
 			await sessionsRepository.createChatSession({
@@ -154,6 +152,7 @@ describe('chatHub', () => {
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
 				provider: 'custom-agent',
 				agentId: agent.id,
+				tools: [],
 			});
 
 			const conversations = await chatHubService.getConversations(member.id, 20);
@@ -194,6 +193,7 @@ describe('chatHub', () => {
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
 				provider: 'n8n',
 				workflowId: workflow.id,
+				tools: [],
 			});
 
 			const conversations = await chatHubService.getConversations(member.id, 20);
@@ -208,6 +208,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 1',
 					lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+					tools: [],
 				});
 
 				const conversations = await chatHubService.getConversations(member.id, 10);
@@ -223,6 +224,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 1',
 					lastMessageAt: new Date('2025-01-05T00:00:00Z'),
+					tools: [],
 				});
 
 				const session2 = await sessionsRepository.createChatSession({
@@ -230,6 +232,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 2',
 					lastMessageAt: new Date('2025-01-04T00:00:00Z'),
+					tools: [],
 				});
 
 				const session3 = await sessionsRepository.createChatSession({
@@ -237,6 +240,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 3',
 					lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+					tools: [],
 				});
 
 				const session4 = await sessionsRepository.createChatSession({
@@ -244,6 +248,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 4',
 					lastMessageAt: new Date('2025-01-02T00:00:00Z'),
+					tools: [],
 				});
 
 				// First page
@@ -271,6 +276,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'Session 1',
 					lastMessageAt: sameDate,
+					tools: [],
 				});
 
 				const session2 = await sessionsRepository.createChatSession({
@@ -278,6 +284,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'Session 2',
 					lastMessageAt: sameDate,
+					tools: [],
 				});
 
 				const session3 = await sessionsRepository.createChatSession({
@@ -285,6 +292,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'Session 3',
 					lastMessageAt: sameDate,
+					tools: [],
 				});
 
 				// Fetch first page
@@ -307,6 +315,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'session 1',
 					lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+					tools: [],
 				});
 
 				const nonExistentCursor = '00000000-0000-0000-0000-000000000000';
@@ -322,6 +331,7 @@ describe('chatHub', () => {
 					ownerId: member.id,
 					title: 'Member Session',
 					lastMessageAt: new Date('2025-01-02T00:00:00Z'),
+					tools: [],
 				});
 
 				const adminSession = await sessionsRepository.createChatSession({
@@ -329,6 +339,7 @@ describe('chatHub', () => {
 					ownerId: admin.id,
 					title: 'Admin Session',
 					lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+					tools: [],
 				});
 
 				await expect(
@@ -342,6 +353,7 @@ describe('chatHub', () => {
 						id: crypto.randomUUID(),
 						ownerId: member.id,
 						title: 'Session with date',
+						tools: [],
 					}),
 				).rejects.toThrow();
 			});
@@ -361,6 +373,7 @@ describe('chatHub', () => {
 				ownerId: admin.id,
 				title: 'admin session',
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
+				tools: [],
 			});
 			await expect(chatHubService.getConversation(member.id, session.id)).rejects.toThrow(
 				'Chat session not found',
@@ -373,6 +386,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			const conversation = await chatHubService.getConversation(member.id, session.id);
 			expect(conversation).toBeDefined();
@@ -391,6 +405,7 @@ describe('chatHub', () => {
 				provider: 'openai',
 				model: 'gpt-4',
 				credentialId: null,
+				tools: [],
 			});
 
 			const session = await sessionsRepository.createChatSession({
@@ -400,6 +415,7 @@ describe('chatHub', () => {
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
 				provider: 'custom-agent',
 				agentId: agent.id,
+				tools: [],
 			});
 
 			const conversation = await chatHubService.getConversation(member.id, session.id);
@@ -440,6 +456,7 @@ describe('chatHub', () => {
 				lastMessageAt: new Date('2025-01-01T00:00:00Z'),
 				provider: 'n8n',
 				workflowId: workflow.id,
+				tools: [],
 			});
 
 			const conversation = await chatHubService.getConversation(member.id, session.id);
@@ -453,6 +470,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			const ids = [
 				crypto.randomUUID(),
@@ -506,13 +524,13 @@ describe('chatHub', () => {
 			} = response;
 
 			expect(Object.keys(messages)).toHaveLength(4);
-			expect(messages[ids[0]].content[0].content).toBe('message 1');
+			expect(messages[ids[0]].content).toBe('message 1');
 			expect(messages[ids[0]].type).toBe('human');
-			expect(messages[ids[1]].content[0].content).toBe('message 2');
+			expect(messages[ids[1]].content).toBe('message 2');
 			expect(messages[ids[1]].type).toBe('ai');
-			expect(messages[ids[2]].content[0].content).toBe('message 3');
+			expect(messages[ids[2]].content).toBe('message 3');
 			expect(messages[ids[2]].type).toBe('human');
-			expect(messages[ids[3]].content[0].content).toBe('message 4');
+			expect(messages[ids[3]].content).toBe('message 4');
 			expect(messages[ids[3]].type).toBe('ai');
 		});
 
@@ -531,6 +549,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			await messagesRepository.createChatMessage({
 				id: ids[0],
@@ -597,12 +616,12 @@ describe('chatHub', () => {
 			} = response;
 
 			expect(Object.keys(messages)).toHaveLength(6);
-			expect(messages[ids[0]].content[0].content).toBe('message 1');
-			expect(messages[ids[1]].content[0].content).toBe('message 2');
-			expect(messages[ids[2]].content[0].content).toBe('message 3a');
-			expect(messages[ids[3]].content[0].content).toBe('message 4a');
-			expect(messages[ids[4]].content[0].content).toBe('message 3b');
-			expect(messages[ids[5]].content[0].content).toBe('message 4b');
+			expect(messages[ids[0]].content).toBe('message 1');
+			expect(messages[ids[1]].content).toBe('message 2');
+			expect(messages[ids[2]].content).toBe('message 3a');
+			expect(messages[ids[3]].content).toBe('message 4a');
+			expect(messages[ids[4]].content).toBe('message 3b');
+			expect(messages[ids[5]].content).toBe('message 4b');
 			expect(messages[ids[4]].previousMessageId).toBe(ids[1]);
 		});
 
@@ -618,6 +637,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 
 			await messagesRepository.createChatMessage({
@@ -683,6 +703,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			await messagesRepository.createChatMessage({
 				id: ids[0],
@@ -765,6 +786,7 @@ describe('chatHub', () => {
 				ownerId: member.id,
 				title: 'session 1',
 				lastMessageAt: new Date('2025-01-03T00:00:00Z'),
+				tools: [],
 			});
 			await messagesRepository.createChatMessage({
 				id: ids[0],
@@ -875,6 +897,9 @@ describe('chatHub', () => {
 
 	describe('sendHumanMessage', () => {
 		describe('Base LLM chats', () => {
+			let writeMock: jest.Mock;
+
+			let mockResponse: Response;
 			let anthropicCredential: CredentialsEntity;
 
 			let sessionId: string;
@@ -903,6 +928,20 @@ describe('chatHub', () => {
 						});
 					});
 
+				writeMock = jest.fn().mockReturnValue(true);
+				mockResponse = Object.assign(new EventEmitter(), {
+					write: writeMock,
+					end: jest.fn(function (this: EventEmitter) {
+						setImmediate(() => {
+							this.emit('finish');
+							this.emit('close');
+						});
+						return this;
+					}),
+					writeHead: jest.fn().mockReturnThis(),
+					flushHeaders: jest.fn(),
+				}) as unknown as Response;
+
 				// Create an Anthropic credential for testing
 				anthropicCredential = await saveCredential(
 					{
@@ -920,7 +959,7 @@ describe('chatHub', () => {
 			it('should respond and persist generated response chunks sent from workflow execution', async () => {
 				// First call: main message execution with stream
 				spyExecute.mockImplementationOnce(async (_user, workflowData, executionData, stream) => {
-					const executionId = await executionPersistence.create({
+					const executionId = await executionRepository.createNewExecution({
 						finished: false,
 						mode: 'chat',
 						status: 'running',
@@ -947,6 +986,7 @@ describe('chatHub', () => {
 				spyExecute.mockRejectedValue(Error());
 
 				await chatHubService.sendHumanMessage(
+					mockResponse,
 					member,
 					{
 						userId: member.id,
@@ -958,6 +998,7 @@ describe('chatHub', () => {
 							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
 						},
 						previousMessageId: null,
+						tools: [],
 						attachments: [],
 					},
 					{
@@ -985,12 +1026,27 @@ describe('chatHub', () => {
 				expect(messages[1]?.status).toBe('success');
 				expect(messages[1]?.content).toBe('How are you?');
 				expect(messages[1]?.previousMessageId).toBe(messageId);
+
+				// Verify chunks were written to response
+				expect(writeMock).toHaveBeenCalledTimes(3);
+				expect(writeMock).toHaveBeenNthCalledWith(1, expect.any(String)); // begin chunk
+
+				// Parse and verify the item chunk
+				const itemChunkCall = writeMock.mock.calls[1][0];
+				const itemChunk = JSON.parse(itemChunkCall.trim());
+				expect(itemChunk.type).toBe('item');
+				expect(itemChunk.content).toBe('How are you?');
+				expect(itemChunk.metadata.messageId).toBe(messages[1].id);
+				expect(itemChunk.metadata.previousMessageId).toBe(messageId);
+				expect(itemChunk.metadata.executionId).toEqual(expect.any(Number));
+
+				expect(writeMock).toHaveBeenNthCalledWith(3, expect.any(String)); // end chunk
 			});
 
 			it('should respond and persist an error chunk sent from workflow execution', async () => {
 				// First call: main message execution with stream
 				spyExecute.mockImplementationOnce(async (_user, workflowData, executionData, stream) => {
-					const executionId = await executionPersistence.create({
+					const executionId = await executionRepository.createNewExecution({
 						finished: false,
 						mode: 'chat',
 						status: 'running',
@@ -1014,6 +1070,7 @@ describe('chatHub', () => {
 				spyExecute.mockRejectedValue(Error());
 
 				await chatHubService.sendHumanMessage(
+					mockResponse,
 					member,
 					{
 						userId: member.id,
@@ -1025,6 +1082,7 @@ describe('chatHub', () => {
 							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
 						},
 						previousMessageId: null,
+						tools: [],
 						attachments: [],
 					},
 					{
@@ -1052,12 +1110,25 @@ describe('chatHub', () => {
 				expect(messages[1]?.status).toBe('error');
 				expect(messages[1]?.content).toBe('chunk error');
 				expect(messages[1]?.previousMessageId).toBe(messageId);
+
+				// Verify error chunk was written to response
+				expect(writeMock).toHaveBeenCalledTimes(2);
+				expect(writeMock).toHaveBeenNthCalledWith(1, expect.any(String)); // begin chunk
+
+				// Parse and verify the error chunk
+				const errorChunkCall = writeMock.mock.calls[1][0];
+				const errorChunk = JSON.parse(errorChunkCall.trim());
+				expect(errorChunk.type).toBe('error');
+				expect(errorChunk.content).toBe('chunk error');
+				expect(errorChunk.metadata.messageId).toBe(messages[1].id);
+				expect(errorChunk.metadata.previousMessageId).toBe(messageId);
+				expect(errorChunk.metadata.executionId).toEqual(expect.any(Number));
 			});
 
 			it('should respond and persist an error set in the workflow execution', async () => {
 				// First call: main message execution with stream
 				spyExecute.mockImplementationOnce(async (_user, workflowData, executionData, stream) => {
-					const executionId = await executionPersistence.create({
+					const executionId = await executionRepository.createNewExecution({
 						finished: false,
 						mode: 'chat',
 						status: 'running',
@@ -1093,6 +1164,7 @@ describe('chatHub', () => {
 				spyExecute.mockRejectedValue(Error());
 
 				await chatHubService.sendHumanMessage(
+					mockResponse,
 					member,
 					{
 						userId: member.id,
@@ -1104,6 +1176,7 @@ describe('chatHub', () => {
 							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
 						},
 						previousMessageId: null,
+						tools: [],
 						attachments: [],
 					},
 					{
@@ -1131,16 +1204,75 @@ describe('chatHub', () => {
 				expect(messages[1]?.status).toBe('error');
 				expect(messages[1]?.content).toBe('wf error');
 				expect(messages[1]?.previousMessageId).toBe(messageId);
+
+				// Verify error chunk was written to response
+				expect(writeMock).toHaveBeenCalledTimes(4);
+				expect(writeMock).toHaveBeenNthCalledWith(1, expect.any(String)); // begin chunk
+
+				// Parse and verify the error chunk
+				const errorChunkCall = writeMock.mock.calls[1][0];
+				const errorChunk = JSON.parse(errorChunkCall.trim());
+				expect(errorChunk.type).toBe('error');
+				expect(errorChunk.content).toBe('wf error');
+				expect(errorChunk.metadata.messageId).toBe(messages[1].id);
+				expect(errorChunk.metadata.previousMessageId).toBe(messageId);
+				expect(errorChunk.metadata.executionId).toEqual(expect.any(Number));
 			});
 
-			it('should handle early errors before streaming starts by saving error message and notifying frontend', async () => {
-				// Mock executeChatWorkflow to throw immediately before any streaming starts
-				spyExecute.mockRejectedValueOnce(new Error('Early execution failure'));
+			it('should clear stream timeout when stream closes normally', async () => {
+				const loggerWarnSpy = jest.spyOn(Container.get(ChatHubService)['logger'], 'warn');
 
-				// Clear previous push calls
-				mockPush.sendToUsers.mockClear();
+				// Spy on clearTimeout to verify it's called
+				let capturedTimeoutId: NodeJS.Timeout | null = null;
+				const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+				const originalSetTimeout = global.setTimeout;
+				const setTimeoutSpy = jest
+					.spyOn(global, 'setTimeout')
+					.mockImplementation((callbackFn, delay?: number, ...args) => {
+						// Capture the stream close timeout ID
+						if (delay === STREAM_CLOSE_TIMEOUT) {
+							capturedTimeoutId = {
+								unref: () => {},
+								ref: () => {},
+								hasRef: () => true,
+							} as NodeJS.Timeout;
+							return capturedTimeoutId;
+						}
+						// For all other timeouts, use the real setTimeout
+						return originalSetTimeout(callbackFn, delay, ...args);
+					});
+
+				// First call: main message execution with stream that closes quickly
+				spyExecute.mockImplementationOnce(async (_u, workflowData, data, stream) => {
+					const executionId = await executionRepository.createNewExecution({
+						finished: false,
+						mode: 'chat',
+						status: 'running',
+						workflowId: workflowData.id,
+						data,
+						workflowData,
+					});
+
+					setTimeout(() => stream!.write('{"type":"begin","metadata":{}}\n'), 10);
+					setTimeout(
+						() => stream!.write('{"type":"item","content":"Response","metadata":{}}\n'),
+						20,
+					);
+					setTimeout(() => stream!.write('{"type":"end","metadata":{}}\n'), 30);
+					setTimeout(() => stream!.end(), 40);
+					setTimeout(async () => {
+						await executionRepository.updateExistingExecution(executionId, { status: 'success' });
+					}, 50);
+					setTimeout(() => finishRun({} as IRun), 60);
+
+					return { executionId };
+				});
+
+				// Second call: title generation (don't care in this test)
+				spyExecute.mockRejectedValue(Error());
 
 				await chatHubService.sendHumanMessage(
+					mockResponse,
 					member,
 					{
 						userId: member.id,
@@ -1152,6 +1284,7 @@ describe('chatHub', () => {
 							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
 						},
 						previousMessageId: null,
+						tools: [],
 						attachments: [],
 					},
 					{
@@ -1161,51 +1294,122 @@ describe('chatHub', () => {
 					},
 				);
 
-				// Wait for the error to be processed
-				const messages = await retryUntil(async () => {
-					const messages = await messagesRepository.getManyBySessionId(sessionId);
-					expect(messages.length).toBeGreaterThanOrEqual(2);
-					expect(messages[1]?.status).toBe('error');
-					return messages;
+				// Verify clearTimeout was called with the captured timeout ID
+				expect(capturedTimeoutId).not.toBeNull();
+				expect(clearTimeoutSpy).toHaveBeenCalledWith(capturedTimeoutId);
+
+				// Also verify no timeout warning was logged
+				const timeoutWarnings = loggerWarnSpy.mock.calls.filter((call) =>
+					call[0]?.includes('Stream did not close within timeout'),
+				);
+				expect(timeoutWarnings).toHaveLength(0);
+
+				loggerWarnSpy.mockRestore();
+				clearTimeoutSpy.mockRestore();
+				setTimeoutSpy.mockRestore();
+			});
+
+			it('should log warning when stream does not close within timeout', async () => {
+				const loggerWarnSpy = jest.spyOn(Container.get(ChatHubService)['logger'], 'warn');
+
+				// Keep track of the setTimeout for the timeout warning
+				let timeoutCallback: (() => void) | null = null;
+				const originalSetTimeout = global.setTimeout;
+				const setTimeoutSpy = jest
+					.spyOn(global, 'setTimeout')
+					.mockImplementation((callbackFn, delay?: number, ...args) => {
+						// Capture the stream close timeout ID
+						if (delay === STREAM_CLOSE_TIMEOUT) {
+							timeoutCallback = callbackFn;
+							// Return a fake timer id
+							return { unref: () => {}, ref: () => {}, hasRef: () => true } as NodeJS.Timeout;
+						}
+						// For all other timeouts, use the real setTimeout
+						return originalSetTimeout(callbackFn, delay, ...args);
+					});
+
+				// First call: main message execution with stream that never closes
+				spyExecute.mockImplementationOnce(async (_u, workflowData, data, stream) => {
+					const executionId = await executionRepository.createNewExecution({
+						finished: false,
+						mode: 'chat',
+						status: 'running',
+						workflowId: workflowData.id,
+						data,
+						workflowData,
+					});
+
+					setTimeout(() => stream!.write('{"type":"begin","metadata":{}}\n'), 10);
+					// Stream never closes - simulating a hanging stream
+
+					// Eventually finish the execution
+					setTimeout(async () => {
+						await executionRepository.updateExistingExecution(executionId, {
+							status: 'success',
+						});
+						finishRun({} as IRun);
+					}, 100);
+
+					// Close the stream later (after we manually trigger the timeout)
+					setTimeout(() => stream!.end(), 500);
+
+					return { executionId };
 				});
 
-				// Verify human message was saved
-				expect(messages[0]?.sessionId).toBe(sessionId);
-				expect(messages[0]?.id).toBe(messageId);
-				expect(messages[0]?.type).toBe('human');
-				expect(messages[0]?.status).toBe('success');
-				expect(messages[0]?.content).toBe('Test message');
+				// Second call: title generation (don't care in this test)
+				spyExecute.mockRejectedValue(Error());
 
-				// Verify error AI message was saved with proper linking
-				expect(messages[1]?.sessionId).toBe(sessionId);
-				expect(messages[1]?.type).toBe('ai');
-				expect(messages[1]?.status).toBe('error');
-				expect(messages[1]?.content).toBe('Early execution failure');
-				expect(messages[1]?.previousMessageId).toBe(messageId);
+				const messagePromise = chatHubService.sendHumanMessage(
+					mockResponse,
+					member,
+					{
+						userId: member.id,
+						sessionId,
+						messageId,
+						message: 'Test message',
+						model: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022' },
+						credentials: {
+							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
+						},
+						previousMessageId: null,
+						tools: [],
+						attachments: [],
+					},
+					{
+						authToken: 'authtoken',
+						method: 'POST',
+						endpoint: '/api/chat/message',
+					},
+				);
 
-				// Verify frontend was notified via push
-				const pushCalls = mockPush.sendToUsers.mock.calls;
-				const errorEvent = pushCalls.find(
-					(call) => call[0]?.type === 'chatHubStreamError' && call[1]?.includes(member.id),
-				) as [ChatHubStreamError, string[]] | undefined;
-				expect(errorEvent).toBeDefined();
-				expect(errorEvent![0].data.error).toBe('Early execution failure');
-				expect(errorEvent![0].data.sessionId).toBe(sessionId);
+				// Wait for the execution to be set up
+				await new Promise((resolve) => originalSetTimeout(resolve, 150));
 
-				// Verify execution end was sent with error status
-				const endEvent = pushCalls.find(
-					(call) =>
-						call[0]?.type === 'chatHubExecutionEnd' &&
-						call[0]?.data?.status === 'error' &&
-						call[1]?.includes(member.id),
-				) as [ChatHubExecutionEnd, string[]] | undefined;
-				expect(endEvent).toBeDefined();
-				expect(endEvent![0].data.sessionId).toBe(sessionId);
-			});
+				// Manually trigger the timeout callback
+				if (timeoutCallback) {
+					(timeoutCallback as () => void)();
+				}
+
+				await messagePromise;
+
+				// Verify timeout warning was logged
+				const timeoutWarnings = loggerWarnSpy.mock.calls.filter((call) =>
+					call[0]?.includes('Stream did not close within timeout'),
+				);
+				expect(timeoutWarnings).toHaveLength(1);
+				expect(timeoutWarnings[0][0]).toContain('300000ms'); // STREAM_CLOSE_TIMEOUT
+
+				loggerWarnSpy.mockRestore();
+				setTimeoutSpy.mockRestore();
+			}, 5000);
 		});
 
-		describe('regenerateAIMessage', () => {
-			let anthropicCredential: CredentialsEntity;
+		describe('n8n workflow agents', () => {
+			let writeMock: jest.Mock;
+			let flushMock: jest.Mock;
+
+			let mockResponse: Response;
+
 			let sessionId: string;
 			let messageId: string;
 
@@ -1215,8 +1419,10 @@ describe('chatHub', () => {
 			>;
 			let finishRun = (_: IRun) => {};
 
-			beforeEach(async () => {
+			beforeEach(() => {
 				jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(false);
+
+				// Mock settings repository
 				jest.spyOn(settingsRepository, 'findByKey').mockResolvedValue(null);
 
 				spyExecute = jest.spyOn(Container.get(WorkflowExecutionService), 'executeChatWorkflow');
@@ -1230,168 +1436,22 @@ describe('chatHub', () => {
 						});
 					});
 
-				anthropicCredential = await saveCredential(
-					{
-						name: 'Test Anthropic Credential',
-						type: 'anthropicApi',
-						data: { apiKey: 'test-api-key' },
-					},
-					{ user: member, role: 'credential:owner' },
-				);
-
-				sessionId = crypto.randomUUID();
-				messageId = crypto.randomUUID();
-			});
-
-			it('should not include the last human message in restored memory history', async () => {
-				// Step 1: Send a human message and get an AI response
-				spyExecute.mockImplementationOnce(async (_user, workflowData, executionData, stream) => {
-					const executionId = await executionPersistence.create({
-						finished: false,
-						mode: 'chat',
-						status: 'running',
-						workflowId: workflowData.id,
-						data: executionData,
-						workflowData,
-					});
-
-					setTimeout(() => stream!.write('{"type":"begin","metadata":{}}\n'));
-					setTimeout(() =>
-						stream!.write('{"type":"item","content":"AI response","metadata":{}}\n'),
-					);
-					setTimeout(() => stream!.write('{"type":"end","metadata":{}}\n'));
-					setTimeout(() => stream!.end());
-					setTimeout(async () => {
-						await executionRepository.updateExistingExecution(executionId, { status: 'success' });
-					});
-					setTimeout(() => finishRun({} as IRun));
-
-					return { executionId };
-				});
-
-				// Title generation mock — needed because sendHumanMessage triggers it for new sessions
-				spyExecute.mockRejectedValueOnce(Error());
-
-				await chatHubService.sendHumanMessage(
-					member,
-					{
-						userId: member.id,
-						sessionId,
-						messageId,
-						message: 'Hello',
-						model: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022' },
-						credentials: {
-							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
-						},
-						previousMessageId: null,
-						attachments: [],
-					},
-					{
-						authToken: 'authtoken',
-						method: 'POST',
-						endpoint: '/api/chat/message',
-					},
-				);
-
-				// Wait for the AI response to be persisted
-				const messages = await retryUntil(async () => {
-					const messages = await messagesRepository.getManyBySessionId(sessionId);
-					expect(messages.length).toBeGreaterThanOrEqual(2);
-					expect(messages[1]?.status).toBe('success');
-					return messages;
-				});
-
-				const aiMessageId = messages[1].id;
-
-				// Step 2: Regenerate the AI message — capture the workflow
-				let capturedWorkflowData: IWorkflowBase | undefined;
-				spyExecute.mockImplementationOnce(async (_user, workflowData, executionData, stream) => {
-					capturedWorkflowData = workflowData;
-
-					const executionId = await executionPersistence.create({
-						finished: false,
-						mode: 'chat',
-						status: 'running',
-						workflowId: workflowData.id,
-						data: executionData,
-						workflowData,
-					});
-
-					setTimeout(() => stream!.write('{"type":"begin","metadata":{}}\n'));
-					setTimeout(() =>
-						stream!.write('{"type":"item","content":"Regenerated","metadata":{}}\n'),
-					);
-					setTimeout(() => stream!.write('{"type":"end","metadata":{}}\n'));
-					setTimeout(() => stream!.end());
-					setTimeout(async () => {
-						await executionRepository.updateExistingExecution(executionId, { status: 'success' });
-					});
-					setTimeout(() => finishRun({} as IRun));
-
-					return { executionId };
-				});
-
-				await chatHubService.regenerateAIMessage(
-					member,
-					{
-						userId: member.id,
-						sessionId,
-						retryId: aiMessageId,
-						model: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022' },
-						credentials: {
-							anthropicApi: { id: anthropicCredential.id, name: anthropicCredential.name },
-						},
-					},
-					{
-						authToken: 'authtoken',
-						method: 'POST',
-						endpoint: '/api/chat/message',
-					},
-				);
-
-				await retryUntil(async () => {
-					expect(capturedWorkflowData).toBeDefined();
-				});
-
-				// Verify the "Restore Chat Memory" node does NOT contain the human message
-				// The human message is already replayed via the chat trigger input,
-				// so including it in memory would cause the agent to see it twice
-				const restoreMemoryNode = capturedWorkflowData!.nodes.find(
-					(n) => n.type === MEMORY_MANAGER_NODE_TYPE && n.name === 'Restore Chat Memory',
-				);
-				expect(restoreMemoryNode).toBeDefined();
-
-				const messageValues = (
-					restoreMemoryNode!.parameters as {
-						messages: { messageValues: Array<{ type: string; message: string }> };
-					}
-				).messages.messageValues;
-
-				// Memory should be empty — the human message "Hello" should NOT be in the history
-				// because it's sent as the current chat input, not as part of memory restoration
-				const userMessages = messageValues.filter((m) => m.type === 'user');
-				expect(userMessages).toHaveLength(0);
-			});
-		});
-
-		describe('n8n workflow agents', () => {
-			let sessionId: string;
-			let messageId: string;
-			let watcherService: ChatHubExecutionWatcherService;
-
-			let spyExecute: jest.SpyInstance<
-				ReturnType<WorkflowExecutionService['executeChatWorkflow']>,
-				Parameters<WorkflowExecutionService['executeChatWorkflow']>
-			>;
-
-			beforeEach(() => {
-				jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(false);
-
-				// Mock settings repository
-				jest.spyOn(settingsRepository, 'findByKey').mockResolvedValue(null);
-
-				spyExecute = jest.spyOn(Container.get(WorkflowExecutionService), 'executeChatWorkflow');
-				watcherService = Container.get(ChatHubExecutionWatcherService);
+				writeMock = jest.fn().mockReturnValue(true);
+				flushMock = jest.fn();
+				mockResponse = Object.assign(new EventEmitter(), {
+					write: writeMock,
+					end: jest.fn(function (this: EventEmitter) {
+						setImmediate(() => {
+							this.emit('finish');
+							this.emit('close');
+						});
+						return this;
+					}),
+					writeHead: jest.fn().mockReturnThis(),
+					flushHeaders: jest.fn(),
+					flush: flushMock,
+					headersSent: false,
+				}) as unknown as Response;
 
 				sessionId = crypto.randomUUID();
 				messageId = crypto.randomUUID();
@@ -1437,7 +1497,7 @@ describe('chatHub', () => {
 
 					// Mock the execution to return lastNode output
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -1446,59 +1506,44 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'success',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'AI Agent': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: { output: 'Hello from last node!' },
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'AI Agent',
-								},
-							}),
-						};
-
-						// Update execution and trigger watcher
+						// Update execution with successful result
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'success',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'AI Agent': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: { output: 'Hello from last node!' },
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'AI Agent',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
+							finishRun({} as IRun);
 						});
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -1508,6 +1553,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -1532,6 +1578,22 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('success');
 					expect(messages[1]?.content).toBe('Hello from last node!');
+
+					// Verify response chunks were written (begin, item, end)
+					expect(writeMock).toHaveBeenCalledTimes(3);
+
+					// Verify begin chunk
+					const beginChunk = JSON.parse(writeMock.mock.calls[0][0].trim());
+					expect(beginChunk.type).toBe('begin');
+
+					// Verify item chunk with content
+					const itemChunk = JSON.parse(writeMock.mock.calls[1][0].trim());
+					expect(itemChunk.type).toBe('item');
+					expect(itemChunk.content).toBe('Hello from last node!');
+
+					// Verify end chunk
+					const endChunk = JSON.parse(writeMock.mock.calls[2][0].trim());
+					expect(endChunk.type).toBe('end');
 				});
 
 				it('should respond with "lastNode" response mode and handle errors', async () => {
@@ -1573,7 +1635,7 @@ describe('chatHub', () => {
 
 					// Mock the execution to return an error
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -1582,40 +1644,25 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'error',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {},
-									error: new NodeOperationError(mock<INode>(), 'Workflow execution failed'),
-								},
-							}),
-						};
-
-						// Update execution and trigger watcher
+						// Update execution with error result - ensure execution is updated BEFORE finishRun
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'error',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {},
+										error: new NodeOperationError(mock<INode>(), 'Workflow execution failed'),
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
+							finishRun({} as IRun);
 						});
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -1625,6 +1672,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -1645,6 +1693,15 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('error');
 					expect(messages[1]?.content).toBe('Workflow execution failed');
+
+					// Verify response chunks (begin, error)
+					expect(writeMock).toHaveBeenCalledTimes(2);
+
+					const beginChunk = JSON.parse(writeMock.mock.calls[0][0].trim());
+					expect(beginChunk.type).toBe('begin');
+
+					const errorChunk = JSON.parse(writeMock.mock.calls[1][0].trim());
+					expect(errorChunk.type).toBe('error');
 				});
 
 				it('should extract text field when output is not present in "lastNode" mode', async () => {
@@ -1686,7 +1743,7 @@ describe('chatHub', () => {
 
 					// Mock the execution to return text field instead of output
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -1695,58 +1752,43 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'success',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Code Node': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: { text: 'Response from text field!' },
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Code Node',
-								},
-							}),
-						};
-
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'success',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'Code Node': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: { text: 'Response from text field!' },
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'Code Node',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
+							finishRun({} as IRun);
 						});
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -1756,6 +1798,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -1819,11 +1862,10 @@ describe('chatHub', () => {
 					);
 
 					let capturedExecutionId: string;
-					let capturedWorkflowData: IWorkflowBase;
 
 					// Mock initial execution - returns waiting status
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -1832,55 +1874,38 @@ describe('chatHub', () => {
 							workflowData,
 						});
 						capturedExecutionId = executionId;
-						capturedWorkflowData = workflowData;
-
-						const runData: IRun = {
-							finished: false,
-							status: 'waiting',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Respond to Chat': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: {},
-																sendMessage: 'Intermediate message',
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Respond to Chat',
-								},
-							}),
-						};
 
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'waiting',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'Respond to Chat': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: {},
+																	sendMessage: 'Intermediate message',
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'Respond to Chat',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
+							finishRun({} as IRun);
 						});
 
 						return { executionId };
@@ -1889,57 +1914,42 @@ describe('chatHub', () => {
 					// Mock ChatExecutionManager.runWorkflow for the resume - updates to success
 					const executionManager = Container.get(ChatExecutionManager);
 					jest.spyOn(executionManager, 'runWorkflow').mockImplementationOnce(async () => {
-						const runData: IRun = {
-							finished: true,
-							status: 'success',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Respond to Chat': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: {},
-																sendMessage: 'Final message',
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Respond to Chat',
-								},
-							}),
-						};
-
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(capturedExecutionId, {
 								status: 'success',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'Respond to Chat': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: {},
+																	sendMessage: 'Final message',
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'Respond to Chat',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: capturedWorkflowData,
-								runData,
-								newStaticData: {},
-								executionId: capturedExecutionId,
-							});
+							finishRun({} as IRun);
 						});
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -1949,6 +1959,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2013,7 +2024,7 @@ describe('chatHub', () => {
 
 					// Mock execution - returns waiting status
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -2022,59 +2033,44 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: false,
-							status: 'waiting',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Respond to Chat': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: {},
-																sendMessage: 'Please provide input',
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Respond to Chat',
-								},
-							}),
-						};
-
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'waiting',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'Respond to Chat': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: {},
+																	sendMessage: 'Please provide input',
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'Respond to Chat',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
+							finishRun({} as IRun);
 						});
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -2084,6 +2080,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2104,258 +2101,6 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('waiting');
 					expect(messages[1]?.content).toBe('Please provide input');
-				});
-
-				it('should resume waiting execution when user sends a follow-up message', async () => {
-					// Create an active workflow with Respond to Chat node that waits for user reply
-					const workflow = await createActiveWorkflow(
-						{
-							name: 'Resume Chat Workflow',
-							nodes: [
-								{
-									id: 'chat-trigger-1',
-									name: 'Chat Trigger',
-									type: CHAT_TRIGGER_NODE_TYPE,
-									typeVersion: 1.4,
-									position: [0, 0],
-									parameters: {
-										availableInChat: true,
-										options: {
-											responseMode: 'responseNodes',
-										},
-									},
-								},
-								{
-									id: 'respond-1',
-									name: 'Respond to Chat',
-									type: CHAT_NODE_TYPE,
-									typeVersion: 1,
-									position: [200, 0],
-									parameters: {
-										message: 'What is your name?',
-										waitUserReply: true,
-									},
-								},
-							],
-							connections: {
-								'Chat Trigger': {
-									main: [[{ node: 'Respond to Chat', type: 'main', index: 0 }]],
-								},
-							},
-						},
-						member,
-					);
-
-					let capturedExecutionId: string;
-					let capturedWorkflowData: IWorkflowBase;
-
-					// First message: workflow goes into waiting state
-					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
-							finished: false,
-							mode: 'webhook',
-							status: 'running',
-							workflowId: workflowData.id,
-							data: executionData,
-							workflowData,
-						});
-						capturedExecutionId = executionId;
-						capturedWorkflowData = workflowData;
-
-						const runData: IRun = {
-							finished: false,
-							status: 'waiting',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Respond to Chat': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: {},
-																sendMessage: 'What is your name?',
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Respond to Chat',
-								},
-							}),
-						};
-
-						setTimeout(async () => {
-							await executionRepository.updateExistingExecution(executionId, {
-								status: 'waiting',
-								data: runData.data,
-							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
-						});
-
-						return { executionId };
-					});
-
-					// Send first message
-					await chatHubService.sendHumanMessage(
-						member,
-						{
-							userId: member.id,
-							sessionId,
-							messageId,
-							message: 'Hello',
-							model: { provider: 'n8n', workflowId: workflow.id },
-							credentials: {},
-							previousMessageId: null,
-							attachments: [],
-						},
-						{
-							authToken: 'authtoken',
-							method: 'POST',
-							endpoint: '/api/chat/message',
-						},
-					);
-
-					// Wait for the first message to be processed and AI to be in waiting state
-					const initialMessages = await retryUntil(async () => {
-						const messages = await messagesRepository.getManyBySessionId(sessionId);
-						expect(messages.length).toBeGreaterThanOrEqual(2);
-						expect(messages[1]?.status).toBe('waiting');
-						return messages;
-					});
-
-					const waitingMessageId = initialMessages[1].id;
-
-					// Mock ChatExecutionManager.runWorkflow for the resume
-					const executionManager = Container.get(ChatExecutionManager);
-					const runWorkflowSpy = jest
-						.spyOn(executionManager, 'runWorkflow')
-						.mockImplementationOnce(async () => {
-							const runData: IRun = {
-								finished: true,
-								status: 'success',
-								mode: 'webhook',
-								startedAt: new Date(),
-								stoppedAt: new Date(),
-								storedAt: 'db',
-								data: createRunExecutionData({
-									resultData: {
-										runData: {
-											'Respond to Chat': [
-												{
-													startTime: Date.now(),
-													executionTime: 100,
-													executionIndex: 0,
-													executionStatus: 'success',
-													source: [],
-													data: {
-														main: [
-															[
-																{
-																	json: {},
-																	sendMessage: 'Nice to meet you, Alice!',
-																},
-															],
-														],
-													},
-												},
-											],
-										},
-										lastNodeExecuted: 'Respond to Chat',
-									},
-								}),
-							};
-
-							setTimeout(async () => {
-								await executionRepository.updateExistingExecution(capturedExecutionId, {
-									status: 'success',
-									data: runData.data,
-								});
-								await watcherService.handleWorkflowExecuteAfter({
-									type: 'workflowExecuteAfter',
-									workflow: capturedWorkflowData,
-									runData,
-									newStaticData: {},
-									executionId: capturedExecutionId,
-								});
-							});
-						});
-
-					// Send second message (HITL) - this should resume the waiting execution
-					const secondMessageId = crypto.randomUUID();
-					await chatHubService.sendHumanMessage(
-						member,
-						{
-							userId: member.id,
-							sessionId,
-							messageId: secondMessageId,
-							message: 'My name is Alice',
-							model: { provider: 'n8n', workflowId: workflow.id },
-							credentials: {},
-							previousMessageId: waitingMessageId, // Reference the waiting message
-							attachments: [],
-						},
-						{
-							authToken: 'authtoken',
-							method: 'POST',
-							endpoint: '/api/chat/message',
-						},
-					);
-
-					// Wait for the resumed execution to complete
-					const finalMessages = await retryUntil(async () => {
-						const messages = await messagesRepository.getManyBySessionId(sessionId);
-						// Should have: human1, ai1 (waiting->success), human2, ai2 (success)
-						expect(messages.length).toBeGreaterThanOrEqual(4);
-						// The last AI message should be successful
-						const aiMessages = messages.filter((m) => m.type === 'ai');
-						expect(aiMessages[aiMessages.length - 1]?.status).toBe('success');
-						return messages;
-					});
-
-					// Verify the execution was resumed via runWorkflow, not started fresh
-					// The key assertion is that runWorkflow was called with the correct execution and message
-					expect(runWorkflowSpy).toHaveBeenCalledWith(
-						expect.objectContaining({ id: capturedExecutionId! }),
-						expect.objectContaining({
-							action: 'sendMessage',
-							chatInput: 'My name is Alice',
-							sessionId,
-						}),
-					);
-
-					// Verify message structure
-					const humanMessages = finalMessages.filter((m) => m.type === 'human');
-					const aiMessages = finalMessages.filter((m) => m.type === 'ai');
-
-					expect(humanMessages).toHaveLength(2);
-					expect(humanMessages[0]?.content).toBe('Hello');
-					expect(humanMessages[1]?.content).toBe('My name is Alice');
-
-					expect(aiMessages.length).toBeGreaterThanOrEqual(2);
-					// First AI message should now be marked as success (was waiting)
-					expect(aiMessages[0]?.status).toBe('success');
-					// Last AI message should be the response after resume
-					expect(aiMessages[aiMessages.length - 1]?.status).toBe('success');
-					expect(aiMessages[aiMessages.length - 1]?.content).toBe('Nice to meet you, Alice!');
 				});
 			});
 
@@ -2388,6 +2133,7 @@ describe('chatHub', () => {
 
 					await expect(
 						chatHubService.sendHumanMessage(
+							mockResponse,
 							member,
 							{
 								userId: member.id,
@@ -2397,6 +2143,7 @@ describe('chatHub', () => {
 								model: { provider: 'n8n', workflowId: workflow.id },
 								credentials: {},
 								previousMessageId: null,
+								tools: [],
 								attachments: [],
 							},
 							{
@@ -2409,9 +2156,31 @@ describe('chatHub', () => {
 				});
 			});
 
-			describe('multi-main mode execution handling', () => {
-				it('should complete when execution finishes with "waiting" status', async () => {
+			describe('multi-main mode execution waiting', () => {
+				const TEST_POLL_INTERVAL = 50;
+				const originalPollInterval = chatHubConstants.EXECUTION_POLL_INTERVAL;
+
+				beforeEach(() => {
+					Object.defineProperty(chatHubConstants, 'EXECUTION_POLL_INTERVAL', {
+						value: TEST_POLL_INTERVAL,
+						writable: true,
+						configurable: true,
+					});
+				});
+
+				afterEach(() => {
+					Object.defineProperty(chatHubConstants, 'EXECUTION_POLL_INTERVAL', {
+						value: originalPollInterval,
+						writable: true,
+						configurable: true,
+					});
+				});
+
+				it('should poll and complete when execution finishes with "waiting" status', async () => {
 					jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(true);
+
+					// Spy on findSingleExecution to verify polling occurs
+					const findSingleExecutionSpy = jest.spyOn(executionRepository, 'findSingleExecution');
 
 					const workflow = await createActiveWorkflow(
 						{
@@ -2452,7 +2221,7 @@ describe('chatHub', () => {
 					);
 
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -2461,60 +2230,45 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: false,
-							status: 'waiting',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'Respond to Chat': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: {},
-																sendMessage: 'Waiting for your input',
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'Respond to Chat',
-								},
-							}),
-						};
-
-						// Trigger watcher service after updating execution
+						// Update execution status to 'waiting' after multiple poll intervals
+						// This ensures the poller runs at least 3 times before finding a finished status
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'waiting',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'Respond to Chat': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: {},
+																	sendMessage: 'Waiting for your input',
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'Respond to Chat',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
-						});
+						}, TEST_POLL_INTERVAL * 3);
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -2524,6 +2278,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2546,10 +2301,17 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('waiting');
 					expect(messages[1]?.content).toBe('Waiting for your input');
+
+					// Ensure polling happened
+					expect(findSingleExecutionSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+
+					findSingleExecutionSpy.mockRestore();
 				});
 
-				it('should complete when execution finishes with "success" status', async () => {
+				it('should poll and complete when execution finishes with "success" status', async () => {
 					jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(true);
+
+					const findSingleExecutionSpy = jest.spyOn(executionRepository, 'findSingleExecution');
 
 					const workflow = await createActiveWorkflow(
 						{
@@ -2587,7 +2349,7 @@ describe('chatHub', () => {
 					);
 
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -2596,59 +2358,43 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'success',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {
-										'AI Agent': [
-											{
-												startTime: Date.now(),
-												executionTime: 100,
-												executionIndex: 0,
-												executionStatus: 'success',
-												source: [],
-												data: {
-													main: [
-														[
-															{
-																json: { output: 'Hello from multi-main!' },
-															},
-														],
-													],
-												},
-											},
-										],
-									},
-									lastNodeExecuted: 'AI Agent',
-								},
-							}),
-						};
-
-						// Trigger watcher service after updating execution
+						// Update execution status to 'success' after multiple poll intervals
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'success',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {
+											'AI Agent': [
+												{
+													startTime: Date.now(),
+													executionTime: 100,
+													executionIndex: 0,
+													executionStatus: 'success',
+													source: [],
+													data: {
+														main: [
+															[
+																{
+																	json: { output: 'Hello from multi-main!' },
+																},
+															],
+														],
+													},
+												},
+											],
+										},
+										lastNodeExecuted: 'AI Agent',
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
-						});
+						}, TEST_POLL_INTERVAL * 3);
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -2658,6 +2404,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2680,10 +2427,17 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('success');
 					expect(messages[1]?.content).toBe('Hello from multi-main!');
+
+					// Ensure polling happened
+					expect(findSingleExecutionSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+
+					findSingleExecutionSpy.mockRestore();
 				});
 
-				it('should complete when execution finishes with "error" status', async () => {
+				it('should poll and complete when execution finishes with "error" status', async () => {
 					jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(true);
+
+					const findSingleExecutionSpy = jest.spyOn(executionRepository, 'findSingleExecution');
 
 					const workflow = await createActiveWorkflow(
 						{
@@ -2721,7 +2475,7 @@ describe('chatHub', () => {
 					);
 
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -2730,40 +2484,24 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'error',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {},
-									error: new NodeOperationError(mock<INode>(), 'Multi-main execution failed'),
-								},
-							}),
-						};
-
-						// Trigger watcher service after updating execution
+						// Update execution status to 'error' after multiple poll intervals
 						setTimeout(async () => {
 							await executionRepository.updateExistingExecution(executionId, {
 								status: 'error',
-								data: runData.data,
+								data: createRunExecutionData({
+									resultData: {
+										runData: {},
+										error: new NodeOperationError(mock<INode>(), 'Multi-main execution failed'),
+									},
+								}),
 							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
-						});
+						}, TEST_POLL_INTERVAL * 3);
 
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -2773,6 +2511,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2795,14 +2534,23 @@ describe('chatHub', () => {
 					expect(messages[1]?.type).toBe('ai');
 					expect(messages[1]?.status).toBe('error');
 					expect(messages[1]?.content).toBe('Multi-main execution failed');
+
+					// Ensure polling happened
+					expect(findSingleExecutionSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+
+					findSingleExecutionSpy.mockRestore();
 				});
 
-				it('should handle execution error by saving error to message', async () => {
+				it('should handle poll error by writing error response when finding execution throws', async () => {
 					jest.spyOn(instanceSettings, 'isMultiMain', 'get').mockReturnValue(true);
+
+					const findSingleExecutionSpy = jest
+						.spyOn(executionRepository, 'findSingleExecution')
+						.mockRejectedValue(new Error('Database error'));
 
 					const workflow = await createActiveWorkflow(
 						{
-							name: 'Test Workflow',
+							name: 'Multi-Main DB Error Workflow',
 							nodes: [
 								{
 									id: 'chat-trigger-1',
@@ -2817,26 +2565,14 @@ describe('chatHub', () => {
 										},
 									},
 								},
-								{
-									id: 'agent-1',
-									name: 'AI Agent',
-									type: '@n8n/n8n-nodes-langchain.agent',
-									typeVersion: 2.2,
-									position: [200, 0],
-									parameters: {},
-								},
 							],
-							connections: {
-								'Chat Trigger': {
-									main: [[{ node: 'AI Agent', type: 'main', index: 0 }]],
-								},
-							},
+							connections: {},
 						},
 						member,
 					);
 
 					spyExecute.mockImplementationOnce(async (_user, workflowData, executionData) => {
-						const executionId = await executionPersistence.create({
+						const executionId = await executionRepository.createNewExecution({
 							finished: false,
 							mode: 'webhook',
 							status: 'running',
@@ -2845,40 +2581,11 @@ describe('chatHub', () => {
 							workflowData,
 						});
 
-						const runData: IRun = {
-							finished: true,
-							status: 'error',
-							mode: 'webhook',
-							startedAt: new Date(),
-							stoppedAt: new Date(),
-							storedAt: 'db',
-							data: createRunExecutionData({
-								resultData: {
-									runData: {},
-									error: new NodeOperationError(mock<INode>(), 'Database error'),
-								},
-							}),
-						};
-
-						// Trigger watcher service with error status
-						setTimeout(async () => {
-							await executionRepository.updateExistingExecution(executionId, {
-								status: 'error',
-								data: runData.data,
-							});
-							await watcherService.handleWorkflowExecuteAfter({
-								type: 'workflowExecuteAfter',
-								workflow: workflowData,
-								runData,
-								newStaticData: {},
-								executionId,
-							});
-						});
-
 						return { executionId };
 					});
 
 					await chatHubService.sendHumanMessage(
+						mockResponse,
 						member,
 						{
 							userId: member.id,
@@ -2888,6 +2595,7 @@ describe('chatHub', () => {
 							model: { provider: 'n8n', workflowId: workflow.id },
 							credentials: {},
 							previousMessageId: null,
+							tools: [],
 							attachments: [],
 						},
 						{
@@ -2897,20 +2605,16 @@ describe('chatHub', () => {
 						},
 					);
 
-					// Wait for the error to be processed
-					const messages = await retryUntil(async () => {
-						const messages = await messagesRepository.getManyBySessionId(sessionId);
-						expect(messages.length).toBeGreaterThanOrEqual(2);
-						expect(messages[1]?.status).toBe('error');
-						return messages;
-					});
+					// Ensure polling was attempted
+					expect(findSingleExecutionSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
 
-					expect(messages[0]?.type).toBe('human');
-					expect(messages[0]?.content).toBe('Test message');
+					// Verify error was written to response
+					const errorChunkCall = writeMock.mock.calls[1][0];
+					expect(errorChunkCall).toBeDefined();
+					const parsedError = JSON.parse(errorChunkCall.trim());
+					expect(parsedError.content).toBe('Database error');
 
-					expect(messages[1]?.type).toBe('ai');
-					expect(messages[1]?.status).toBe('error');
-					expect(messages[1]?.content).toBe('Database error');
+					findSingleExecutionSpy.mockRestore();
 				});
 			});
 		});

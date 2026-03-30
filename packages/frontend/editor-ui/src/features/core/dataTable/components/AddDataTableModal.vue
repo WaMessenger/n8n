@@ -37,8 +37,6 @@ interface CsvColumn {
 	compatibleTypes: ColumnType[];
 	typeOptions: Array<{ label: string; value: string }>;
 	error?: string;
-	included: boolean;
-	csvColumnName: string;
 }
 
 const props = defineProps<Props>();
@@ -99,22 +97,15 @@ const validateColumnName = (columnName: string): string | undefined => {
 	return undefined;
 };
 
-const includedColumns = computed(() => csvColumns.value.filter((col) => col.included));
-
 const hasValidationErrors = computed(() => {
 	if (creationMode.value !== 'import') return false;
-	return includedColumns.value.some((column) => column.error !== undefined);
+	return csvColumns.value.some((column) => column.error !== undefined);
 });
 
 const hasDuplicateNames = computed(() => {
 	if (creationMode.value !== 'import') return false;
-	const names = includedColumns.value.map((col) => col.name.toLowerCase());
+	const names = csvColumns.value.map((col) => col.name.toLowerCase());
 	return names.length !== new Set(names).size;
-});
-
-const hasNoIncludedColumns = computed(() => {
-	if (creationMode.value !== 'import') return false;
-	return includedColumns.value.length === 0;
 });
 
 const modalTitle = computed(() => {
@@ -130,8 +121,7 @@ const isCreateDisabled = computed(() => {
 			!dataTableName.value ||
 			!uploadedFileId.value ||
 			hasValidationErrors.value ||
-			hasDuplicateNames.value ||
-			hasNoIncludedColumns.value
+			hasDuplicateNames.value
 		);
 	}
 	return true;
@@ -157,32 +147,33 @@ const proceedFromSelect = async () => {
 	}
 };
 
-const revalidateAllColumns = () => {
-	csvColumns.value.forEach((col, idx) => {
-		if (!col.included) {
-			col.error = undefined;
-			return;
-		}
-		const validationError = validateColumnName(col.name);
-		const isDuplicate = csvColumns.value.some(
-			(c, i) => i !== idx && c.included && c.name.toLowerCase() === col.name.toLowerCase(),
-		);
-		if (isDuplicate && !validationError) {
-			col.error = i18n.baseText('dataTable.import.duplicateColumnName');
-		} else {
-			col.error = validationError;
-		}
-	});
-};
-
 const onColumnNameChange = (index: number) => {
 	const column = csvColumns.value[index];
 	if (!column) return;
-	revalidateAllColumns();
-};
 
-const onColumnIncludedChange = () => {
-	revalidateAllColumns();
+	column.error = validateColumnName(column.name);
+
+	const isDuplicate = csvColumns.value.some(
+		(col, idx) => idx !== index && col.name.toLowerCase() === column.name.toLowerCase(),
+	);
+
+	if (isDuplicate && !column.error) {
+		column.error = i18n.baseText('dataTable.import.duplicateColumnName');
+	}
+
+	csvColumns.value.forEach((col, idx) => {
+		if (idx !== index) {
+			const otherIsDuplicate = csvColumns.value.some(
+				(c, i) => i !== idx && c.name.toLowerCase() === col.name.toLowerCase(),
+			);
+			const validationError = validateColumnName(col.name);
+			if (otherIsDuplicate && !validationError) {
+				col.error = i18n.baseText('dataTable.import.duplicateColumnName');
+			} else {
+				col.error = validationError;
+			}
+		}
+	});
 };
 
 const reset = (clearTableName = false) => {
@@ -227,8 +218,6 @@ const uploadFile = async () => {
 				compatibleTypes,
 				typeOptions: getColumnTypeOptions(compatibleTypes),
 				error: validateColumnName(sanitizedName),
-				included: true,
-				csvColumnName: col.name,
 			};
 		});
 
@@ -255,18 +244,10 @@ const onSubmit = async () => {
 				route.params.projectId as string,
 			);
 		} else if (creationMode.value === 'import' && uploadedFileId.value) {
-			const hasColumnChanges = csvColumns.value.some(
-				(col) => !col.included || col.name !== col.csvColumnName.replace(/\s+/g, '_'),
-			);
-
 			newDataTable = await dataTableStore.createDataTable(
 				dataTableName.value,
 				route.params.projectId as string,
-				includedColumns.value.map((col) => ({
-					name: col.name,
-					type: col.type,
-					...(hasColumnChanges ? { csvColumnName: col.csvColumnName } : {}),
-				})),
+				csvColumns.value.map((col) => ({ name: col.name, type: col.type })),
 				uploadedFileId.value,
 				hasHeaders.value,
 			);
@@ -399,7 +380,6 @@ const redirectToDataTables = () => {
 					</div>
 
 					<div :class="$style.columnHeaders">
-						<div :aria-label="i18n.baseText('dataTable.import.includeColumn')" />
 						<div :class="$style.columnHeaderLabel">
 							{{ i18n.baseText('dataTable.import.columnName') }}
 						</div>
@@ -410,19 +390,11 @@ const redirectToDataTables = () => {
 
 					<div :class="$style.columnsContainer">
 						<div v-for="(column, index) in csvColumns" :key="index" :class="$style.columnItem">
-							<div :class="$style.columnCheckboxWrapper">
-								<N8nCheckbox
-									v-model="column.included"
-									:data-test-id="`column-include-${index}`"
-									@update:model-value="onColumnIncludedChange"
-								/>
-							</div>
 							<div :class="$style.columnInputWrapper">
 								<N8nInput
 									v-model="column.name"
 									:placeholder="i18n.baseText('dataTable.import.columnNamePlaceholder')"
 									:data-test-id="`column-name-${index}`"
-									:disabled="!column.included"
 									:class="{ [$style.inputError]: column.error }"
 									@update:model-value="onColumnNameChange(index)"
 								/>
@@ -433,8 +405,7 @@ const redirectToDataTables = () => {
 							<div :class="$style.columnTypeWrapper">
 								<N8nSelect
 									v-model="column.type"
-									:disabled="!column.included || column.typeOptions.length === 1"
-									:class="{ 'column-type-excluded': !column.included }"
+									:disabled="column.typeOptions.length === 1"
 									:data-test-id="`column-type-${index}`"
 								>
 									<N8nOption
@@ -453,8 +424,8 @@ const redirectToDataTables = () => {
 		<template #footer>
 			<div :class="$style.footer">
 				<N8nButton
-					variant="subtle"
 					v-if="creationMode === 'select'"
+					type="secondary"
 					size="large"
 					:label="i18n.baseText('generic.cancel')"
 					data-test-id="cancel-select-button"
@@ -473,8 +444,8 @@ const redirectToDataTables = () => {
 				/>
 
 				<N8nButton
-					variant="subtle"
 					v-if="creationMode === 'import'"
+					type="secondary"
 					size="large"
 					:label="i18n.baseText('generic.back')"
 					data-test-id="back-button"
@@ -578,10 +549,9 @@ const redirectToDataTables = () => {
 
 .columnHeaders {
 	display: grid;
-	grid-template-columns: var(--spacing--sm) 1fr 1fr;
+	grid-template-columns: 1fr 1fr;
 	gap: var(--spacing--md);
 	padding: 0 var(--spacing--2xs);
-	align-items: baseline;
 }
 
 .columnHeaderLabel {
@@ -601,16 +571,9 @@ const redirectToDataTables = () => {
 
 .columnItem {
 	display: grid;
-	grid-template-columns: var(--spacing--sm) 1fr 1fr;
+	grid-template-columns: 1fr 1fr;
 	gap: var(--spacing--md);
 	align-items: start;
-}
-
-.columnCheckboxWrapper {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: var(--spacing--xl);
 }
 
 .columnInputWrapper {
@@ -622,15 +585,6 @@ const redirectToDataTables = () => {
 .columnTypeWrapper {
 	display: flex;
 	align-items: center;
-
-	:global(.column-type-excluded.n8n-select) {
-		/* stylelint-disable-next-line @n8n/css-var-naming */
-		--el-disabled-bg-color: var(--color--background--light-3);
-		--input--color--background--disabled: var(--color--background--light-3);
-		pointer-events: none;
-		cursor: not-allowed;
-		opacity: 0.6;
-	}
 }
 
 .inputError {

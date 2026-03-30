@@ -3,14 +3,8 @@ import type { StoryFn } from '@storybook/vue3-vite';
 import N8nKeyboardShorcut from './N8nKeyboardShortcut.vue';
 
 export default {
-	title: 'Core/KeyboardShortcut',
+	title: 'Atoms/KeyboardShortcut',
 	component: N8nKeyboardShorcut,
-
-	parameters: {
-		docs: {
-			description: { component: 'A visual representation of keyboard shortcut key combinations.' },
-		},
-	},
 };
 
 const template: StoryFn = (args, { argTypes }) => ({

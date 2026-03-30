@@ -17,7 +17,7 @@ import {
 } from './constants';
 import { UserError } from './errors';
 import { ApplicationError } from '@n8n/errors';
-import { WorkflowExpression } from './workflow-expression';
+import { Expression } from './expression';
 import { getGlobalState } from './global-state';
 import type {
 	IConnections,
@@ -69,7 +69,7 @@ export class Workflow {
 
 	nodeTypes: INodeTypes;
 
-	expression: WorkflowExpression;
+	expression: Expression;
 
 	active: boolean;
 
@@ -131,7 +131,7 @@ export class Workflow {
 
 		this.timezone = this.settings.timezone ?? getGlobalState().defaultTimezone;
 
-		this.expression = new WorkflowExpression(this);
+		this.expression = new Expression(this);
 	}
 
 	// Save nodes in workflow as object to be able to get the nodes easily by their name.

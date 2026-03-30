@@ -7,7 +7,9 @@ import {
 	type SupplyData,
 } from 'n8n-workflow';
 
-import { logWrapper, MemoryVectorStoreManager } from '@n8n/ai-utilities';
+import { logWrapper } from '@utils/logWrapper';
+
+import { MemoryVectorStoreManager } from '../shared/MemoryManager/MemoryVectorStoreManager';
 
 // This node is deprecated. Use VectorStoreInMemory instead.
 export class VectorStoreInMemoryLoad implements INodeType {

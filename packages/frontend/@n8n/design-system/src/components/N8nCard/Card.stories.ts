@@ -6,16 +6,8 @@ import N8nIcon from '../N8nIcon/Icon.vue';
 import N8nText from '../N8nText/Text.vue';
 
 export default {
-	title: 'Core/Card',
+	title: 'Atoms/Card',
 	component: N8nCard,
-
-	parameters: {
-		docs: {
-			description: {
-				component: 'A surface container with consistent padding and styling for grouped content.',
-			},
-		},
-	},
 };
 
 export const Default: StoryFn = (args, { argTypes }) => ({

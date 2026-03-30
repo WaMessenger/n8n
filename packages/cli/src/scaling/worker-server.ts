@@ -18,10 +18,9 @@ import { PrometheusMetricsService } from '@/metrics/prometheus-metrics.service';
 import { rawBodyReader, bodyParser } from '@/middlewares';
 import * as ResponseHelper from '@/response-helper';
 import { RedisClientService } from '@/services/redis-client.service';
-import { resolveHealthEndpointPath } from '@/utils/health-endpoint.util';
 
 export type WorkerServerEndpointsConfig = {
-	/** Whether the health check endpoint is enabled. */
+	/** Whether the `/healthz` endpoint is enabled. */
 	health: boolean;
 
 	/** Whether the [credentials overwrites endpoint](https://docs.n8n.io/embed/configuration/#credential-overwrites) is enabled. */
@@ -47,8 +46,6 @@ export class WorkerServer {
 	private endpointsConfig: WorkerServerEndpointsConfig;
 
 	private overwritesLoaded = false;
-
-	private fullyReady = false;
 
 	constructor(
 		private readonly globalConfig: GlobalConfig,
@@ -83,11 +80,6 @@ export class WorkerServer {
 		});
 	}
 
-	/** Call once after all initialization is complete. Unblocks the /healthz/readiness endpoint. */
-	markAsReady() {
-		this.fullyReady = true;
-	}
-
 	async init(endpointsConfig: WorkerServerEndpointsConfig) {
 		assert(Object.values(endpointsConfig).some((e) => e));
 
@@ -110,13 +102,10 @@ export class WorkerServer {
 		const { health, overwrites, metrics } = this.endpointsConfig;
 
 		if (health) {
-			const healthPath = resolveHealthEndpointPath(this.globalConfig);
-			const readinessPath = `${healthPath}/readiness`;
-
-			this.app.get(healthPath, async (_, res) => {
+			this.app.get('/healthz', async (_, res) => {
 				res.send({ status: 'ok' });
 			});
-			this.app.get(readinessPath, async (_, res) => {
+			this.app.get('/healthz/readiness', async (_, res) => {
 				await this.readiness(_, res);
 			});
 		}
@@ -146,8 +135,7 @@ export class WorkerServer {
 		const isReady =
 			connectionState.connected &&
 			connectionState.migrated &&
-			this.redisClientService.isConnected() &&
-			this.fullyReady;
+			this.redisClientService.isConnected();
 
 		return isReady
 			? res.status(200).send({ status: 'ok' })

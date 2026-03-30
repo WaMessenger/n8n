@@ -38,7 +38,6 @@ interface PaginationRequestParams {
 		page: number;
 		pageSize: number;
 	};
-	maxAiNodeSdkVersion?: number;
 }
 
 const REQUEST_TIMEOUT_MS = 6000;

@@ -34,7 +34,7 @@ export class WebflowApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: 'https://api.webflow.com',
-			url: '/v2/sites',
+			url: '/sites',
 		},
 	};
 }

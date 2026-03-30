@@ -1,8 +1,8 @@
 import { GithubRepoLoader } from '@langchain/community/document_loaders/web/github';
 import type { TextSplitter } from '@langchain/textsplitters';
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
-import { logWrapper, getConnectionHintNoticeField } from '@n8n/ai-utilities';
-
+import { logWrapper } from '@utils/logWrapper';
+import { getConnectionHintNoticeField } from '@utils/sharedFields';
 import {
 	NodeConnectionTypes,
 	type INodeType,
@@ -13,7 +13,6 @@ import {
 	type INodeInputConfiguration,
 } from 'n8n-workflow';
 
-/* istanbul ignore next */
 function getInputs(parameters: IDataObject) {
 	const inputs: INodeInputConfiguration[] = [];
 
@@ -69,14 +68,6 @@ export class DocumentGithubLoader implements INodeType {
 
 		outputs: [NodeConnectionTypes.AiDocument],
 		outputNames: ['Document'],
-		builderHint: {
-			inputs: {
-				ai_textSplitter: {
-					required: true,
-					displayOptions: { show: { textSplittingMode: ['custom'] } },
-				},
-			},
-		},
 		properties: [
 			getConnectionHintNoticeField([NodeConnectionTypes.AiVectorStore]),
 			{

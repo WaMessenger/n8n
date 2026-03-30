@@ -6,8 +6,7 @@ import WorkflowTagsDropdown from '@/features/shared/tags/components/WorkflowTags
 import Modal from '@/app/components/Modal.vue';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
-import type { WorkflowDataCreate } from '@n8n/rest-api-client/api/workflows';
+import type { WorkflowDataUpdate } from '@n8n/rest-api-client/api/workflows';
 import { createEventBus, type EventBus } from '@n8n/utils/event-bus';
 import { useCredentialsStore } from '@/features/credentials/credentials.store';
 import { useWorkflowHelpers } from '@/app/composables/useWorkflowHelpers';
@@ -40,7 +39,6 @@ const telemetry = useTelemetry();
 const credentialsStore = useCredentialsStore();
 const settingsStore = useSettingsStore();
 const workflowsStore = useWorkflowsStore();
-const workflowsListStore = useWorkflowsListStore();
 
 const name = ref('');
 const currentTagIds = ref(props.data.tags);
@@ -90,7 +88,7 @@ const save = async (): Promise<void> => {
 	isSaving.value = true;
 
 	try {
-		let workflowToCreate: WorkflowDataCreate | undefined;
+		let workflowToUpdate: WorkflowDataUpdate | undefined;
 		if (workflowsStore.isWorkflowSaved[props.data.id]) {
 			const {
 				createdAt,
@@ -103,18 +101,18 @@ const save = async (): Promise<void> => {
 				activeVersion,
 				active,
 				...workflow
-			} = await workflowsListStore.fetchWorkflow(props.data.id);
-			workflowToCreate = { ...workflow, projectId: homeProject?.id };
+			} = await workflowsStore.fetchWorkflow(props.data.id);
+			workflowToUpdate = workflow;
 
 			workflowHelpers.removeForeignCredentialsFromWorkflow(
-				workflowToCreate,
+				workflowToUpdate,
 				credentialsStore.allCredentials,
 			);
 		}
 
 		const duplicatedWorkflowId = await workflowSaving.saveAsNewWorkflow({
 			name: workflowName,
-			data: workflowToCreate,
+			data: workflowToUpdate,
 			tags: currentTagIds.value,
 			resetWebhookUrls: true,
 			openInNewWindow: true,
@@ -192,15 +190,17 @@ onMounted(async () => {
 		<template #footer="{ close }">
 			<div :class="$style.footer">
 				<N8nButton
-					variant="subtle"
-					:disabled="isSaving"
-					:label="i18n.baseText('duplicateWorkflowDialog.cancel')"
-					@click="close"
-				/>
-				<N8nButton
 					:loading="isSaving"
 					:label="i18n.baseText('duplicateWorkflowDialog.save')"
+					float="right"
 					@click="save"
+				/>
+				<N8nButton
+					type="secondary"
+					:disabled="isSaving"
+					:label="i18n.baseText('duplicateWorkflowDialog.cancel')"
+					float="right"
+					@click="close"
 				/>
 			</div>
 		</template>
@@ -215,8 +215,6 @@ onMounted(async () => {
 }
 
 .footer {
-	display: flex;
-	justify-content: flex-end;
 	> * {
 		margin-left: var(--spacing--3xs);
 	}

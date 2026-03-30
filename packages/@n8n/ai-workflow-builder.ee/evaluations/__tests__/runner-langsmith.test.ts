@@ -33,6 +33,7 @@ jest.mock('langsmith/traceable', () => ({
 	),
 }));
 
+// Mock core/environment module (dynamically imported in runner.ts)
 function createMockWorkflow(name = 'Test Workflow'): SimpleWorkflow {
 	return { name, nodes: [], connections: {} };
 }
@@ -173,15 +174,8 @@ describe('Runner - LangSmith Mode', () => {
 			expect(isLangsmithTargetOutput(result)).toBe(true);
 			if (!isLangsmithTargetOutput(result)) throw new Error('Expected LangSmith target output');
 
-			// Collectors are passed explicitly from the traceable wrapper to capture token usage and subgraph metrics
-			expect(generateWorkflow).toHaveBeenCalledWith(
-				'Create a workflow',
-				undefined,
-				expect.objectContaining({
-					tokenUsage: expect.any(Function),
-					subgraphMetrics: expect.any(Function),
-				}),
-			);
+			// Callbacks are passed explicitly from the traceable wrapper (undefined in tests without traceable context)
+			expect(generateWorkflow).toHaveBeenCalledWith('Create a workflow', undefined);
 			expect(evaluator.evaluate).toHaveBeenCalledWith(
 				workflow,
 				expect.objectContaining({ prompt: 'Create a workflow' }),

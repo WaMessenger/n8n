@@ -1,7 +1,7 @@
 import type { MigrationContext, ReversibleMigration } from '../migration-types';
 
 export class AddActivatedAtUserSetting1717498465931 implements ReversibleMigration {
-	withFKsDisabled = true as const;
+	transaction = false as const;
 
 	async up({ queryRunner, escape }: MigrationContext) {
 		const now = Date.now();

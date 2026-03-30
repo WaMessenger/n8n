@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import type {
 	AddColumnResponse,
@@ -10,7 +10,6 @@ import {
 	DATA_TABLE_ID_COLUMN_WIDTH,
 	DEFAULT_COLUMN_WIDTH,
 	DEFAULT_ID_COLUMN_NAME,
-	MIN_ADD_COLUMN_BUTTON_COLUMN_WIDTH,
 } from '@/features/core/dataTable/constants';
 import { useDataTableTypes } from '@/features/core/dataTable/composables/useDataTableTypes';
 import ColumnHeader from '@/features/core/dataTable/components/dataGrid/ColumnHeader.vue';
@@ -43,14 +42,12 @@ export const useDataTableColumns = ({
 	onAddRowClick,
 	onAddColumn,
 	isTextEditorOpen,
-	readOnly = computed(() => false),
 }: {
 	onDeleteColumn: (columnId: string) => void;
 	onRenameColumn: (columnId: string, columnName: string) => void;
 	onAddRowClick: () => void;
 	onAddColumn: (column: DataTableColumnCreatePayload) => Promise<AddColumnResponse>;
 	isTextEditorOpen: Ref<boolean>;
-	readOnly?: Ref<boolean>;
 }) => {
 	const colDefs = ref<ColDef[]>([]);
 	const { mapToAGCellType } = useDataTableTypes();
@@ -64,17 +61,14 @@ export const useDataTableColumns = ({
 			headerName: col.name,
 			sortable: true,
 			editable: (params) =>
-				!readOnly.value &&
-				params.data?.id !== ADD_ROW_ROW_ID &&
-				!isOversizedValue(params.data?.[col.name]),
+				params.data?.id !== ADD_ROW_ROW_ID && !isOversizedValue(params.data?.[col.name]),
 			resizable: true,
 			lockPinned: true,
 			headerComponent: ColumnHeader,
 			headerComponentParams: {
 				onDelete: onDeleteColumn,
 				onRename: onRenameColumn,
-				allowMenuActions: !readOnly.value,
-				readOnly: readOnly.value,
+				allowMenuActions: true,
 			},
 			cellEditorPopup: false,
 			cellDataType: mapToAGCellType(col.type),
@@ -162,7 +156,7 @@ export const useDataTableColumns = ({
 						if (params.value === ADD_ROW_ROW_ID) {
 							return {
 								component: AddRowButton,
-								params: { onClick: onAddRowClick, disabled: readOnly.value },
+								params: { onClick: onAddRowClick },
 							};
 						}
 						return undefined;
@@ -202,10 +196,9 @@ export const useDataTableColumns = ({
 					lockPinned: true,
 					lockPosition: 'right',
 					resizable: false,
-					minWidth: MIN_ADD_COLUMN_BUTTON_COLUMN_WIDTH,
 					flex: 1,
 					headerComponent: AddColumnButton,
-					headerComponentParams: { onAddColumn, disabled: readOnly.value },
+					headerComponentParams: { onAddColumn },
 				},
 			),
 		];

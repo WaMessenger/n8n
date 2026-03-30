@@ -38,19 +38,14 @@ export const redis: Service<RedisResult> = {
 		};
 	},
 
-	env(result: RedisResult, external?: boolean): Record<string, string> {
-		const host = external ? result.container.getHost() : HOSTNAME;
-		const port = external ? String(result.container.getMappedPort(6379)) : '6379';
+	env(): Record<string, string> {
 		return {
-			// In container mode, EXECUTIONS_MODE is set by the stack based on worker count.
-			// In external/local mode, redis implies the user wants queue mode.
-			...(external ? { EXECUTIONS_MODE: 'queue' } : {}),
-			QUEUE_BULL_REDIS_HOST: host,
-			QUEUE_BULL_REDIS_PORT: port,
+			QUEUE_BULL_REDIS_HOST: HOSTNAME,
+			QUEUE_BULL_REDIS_PORT: '6379',
 			N8N_CACHE_ENABLED: 'true',
 			N8N_CACHE_BACKEND: 'redis',
-			N8N_CACHE_REDIS_HOST: host,
-			N8N_CACHE_REDIS_PORT: port,
+			N8N_CACHE_REDIS_HOST: HOSTNAME,
+			N8N_CACHE_REDIS_PORT: '6379',
 		};
 	},
 };

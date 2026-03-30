@@ -4,7 +4,7 @@ import { ApplicationError } from 'n8n-workflow';
 import { readFile } from 'fs/promises';
 
 type Resolvers = 'environment' | 'podIdentity' | 'containerMetadata' | 'instanceMetadata';
-type ReturnData = {
+type RetrunData = {
 	accessKeyId: string;
 	secretAccessKey: string;
 	sessionToken?: string;
@@ -12,7 +12,7 @@ type ReturnData = {
 
 export const envGetter = (key: string): string | undefined => process.env[key];
 
-export const credentialsResolver: Record<Resolvers, () => Promise<ReturnData | null>> = {
+export const credentialsResolver: Record<Resolvers, () => Promise<RetrunData | null>> = {
 	environment: getEnvironmentCredentials,
 	instanceMetadata: getInstanceMetadataCredentials,
 	containerMetadata: getContainerMetadataCredentials,
@@ -206,10 +206,6 @@ async function getContainerMetadataCredentials() {
  * it includes the Authorization header as required by AWS for Pod Identity credential endpoints.
  * The file-based token takes precedence over the direct token, following AWS SDK behavior.
  *
- * Unlike when retrieving AWS Credentials from Container Metadata for ECS/Fargate, the Authorization
- * header should NOT include a 'Bearer ' prefix as the EKS Pod Identity Agent uses the header value
- * directly when making the AssumeRoleForPodIdentity API call.
- *
  * @returns Promise resolving to credentials object or null if not running with EKS Pod Identity
  *
  * @see {@link https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html EKS Pod Identities}
@@ -243,7 +239,7 @@ async function getPodIdentityCredentials() {
 		};
 
 		if (authToken) {
-			headers.Authorization = `${authToken}`;
+			headers.Authorization = `Bearer ${authToken}`;
 		}
 
 		const response = await fetch(fullUri, {

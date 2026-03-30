@@ -54,20 +54,7 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 
 	const communityNodeType = computed(() => {
 		return (nodeTypeName: string) => {
-			// First try direct lookup by map key (package name without preview token)
-			const direct = vettedCommunityNodeTypes.value.get(nodeTypeName);
-			if (direct) return direct;
-
-			// Fallback: search by nodeDescription.name (handles preview token mismatch)
-			const cleanedName = removePreviewToken(nodeTypeName);
-			for (const communityNode of vettedCommunityNodeTypes.value.values()) {
-				const descName = communityNode.nodeDescription?.name;
-				if (descName === nodeTypeName || removePreviewToken(descName ?? '') === cleanedName) {
-					return communityNode;
-				}
-			}
-
-			return undefined;
+			return vettedCommunityNodeTypes.value.get(nodeTypeName);
 		};
 	});
 
@@ -159,13 +146,13 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 			if (!workflow.nodes[node.name]) {
 				return false;
 			}
-			const nodeType =
-				getNodeType.value(nodeTypeName) ?? communityNodeType.value(nodeTypeName)?.nodeDescription;
+			const nodeType = getNodeType.value(nodeTypeName);
 			if (!nodeType) {
 				return false;
 			}
 			const outputs = NodeHelpers.getNodeOutputs(workflow, node, nodeType);
 			const outputTypes = NodeHelpers.getConnectionTypes(outputs);
+
 			return outputTypes
 				? outputTypes.filter((output) => output !== NodeConnectionTypes.Main).length > 0
 				: false;
@@ -191,22 +178,6 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 				return outputTypes.includes(NodeConnectionTypes.AiTool);
 			} else {
 				return nodeType?.outputs.includes(NodeConnectionTypes.AiTool) ?? false;
-			}
-		};
-	});
-
-	const isModelNode = computed(() => {
-		return (nodeTypeName: string) => {
-			const nodeType = getNodeType.value(nodeTypeName);
-			if (nodeType?.outputs && Array.isArray(nodeType.outputs)) {
-				const outputTypes = nodeType.outputs.map(
-					(output: NodeConnectionType | INodeOutputConfiguration) =>
-						typeof output === 'string' ? output : output.type,
-				);
-
-				return outputTypes.includes(NodeConnectionTypes.AiLanguageModel);
-			} else {
-				return nodeType?.outputs.includes(NodeConnectionTypes.AiLanguageModel) ?? false;
 			}
 		};
 	});
@@ -372,6 +343,7 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 
 	const getNodeTypes = async () => {
 		const nodeTypes = await nodeTypesApi.getNodeTypes(rootStore.baseUrl);
+
 		if (nodeTypes.length) {
 			setNodeTypes(nodeTypes);
 		}
@@ -453,10 +425,8 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 
 	const getIsNodeInstalled = computed(() => {
 		return (nodeTypeName: string) => {
-			const cleanedNodeTypeName = removePreviewToken(nodeTypeName);
 			return (
-				!!getNodeType.value(cleanedNodeTypeName) ||
-				!!communityNodeType.value(cleanedNodeTypeName)?.isInstalled
+				!!getNodeType.value(nodeTypeName) || !!communityNodeType.value(nodeTypeName)?.isInstalled
 			);
 		};
 	});
@@ -473,7 +443,6 @@ export const useNodeTypesStore = defineStore(STORES.NODE_TYPES, () => {
 		isConfigNode,
 		isTriggerNode,
 		isToolNode,
-		isModelNode,
 		isCoreNodeType,
 		visibleNodeTypes,
 		nativelyNumberSuffixedDefaults,

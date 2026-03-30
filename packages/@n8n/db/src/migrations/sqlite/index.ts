@@ -112,8 +112,11 @@ import { CreateWorkflowDependencyTable1760314000000 } from '../common/1760314000
 import { DropUnusedChatHubColumns1760965142113 } from '../common/1760965142113-DropUnusedChatHubColumns';
 import { AddAttachmentsToChatHubMessages1761773155024 } from '../common/1761773155024-AddAttachmentsToChatHubMessages';
 import { AddToolsColumnToChatHubTables1761830340990 } from '../common/1761830340990-AddToolsColumnToChatHubTables';
+import { CreateCreditTable1762701298000 } from '../common/1762701298000-CreateCreditTable';
+import { CreatePlanTable1762701298000 } from '../common/1762701298000-CreatePlanTable';
 import { AddWorkflowDescriptionColumn1762177736257 } from '../common/1762177736257-AddWorkflowDescriptionColumn';
 import { BackfillMissingWorkflowHistoryRecords1762763704614 } from '../common/1762763704614-BackfillMissingWorkflowHistoryRecords';
+import { CreateProjectRoleHistoryTable1762706000000 } from '../common/1762706000000-CreateProjectRoleHistoryTable';
 import { AddIsGlobalColumnToCredentialsTable1762771954619 } from '../common/1762771954619-IsGlobalGlobalColumnToCredentialsTable';
 import { AddWorkflowHistoryAutoSaveFields1762847206508 } from '../common/1762847206508-AddWorkflowHistoryAutoSaveFields';
 import { AddActiveVersionIdColumn1763047800000 } from '../common/1763047800000-AddActiveVersionIdColumn';
@@ -131,24 +134,8 @@ import { ExpandModelColumnLength1768402473068 } from '../common/1768402473068-Ex
 import { AddStoredAtToExecutionEntity1768557000000 } from '../common/1768557000000-AddStoredAtToExecutionEntity';
 import { AddDynamicCredentialUserEntryTable1768901721000 } from '../common/1768901721000-AddDynamicCredentialUserEntryTable';
 import { AddPublishedVersionIdToWorkflowDependency1769000000000 } from '../common/1769000000000-AddPublishedVersionIdToWorkflowDependency';
-import { CreateSecretsProviderConnectionTables1769433700000 } from '../common/1769433700000-CreateSecretsProvidersConnectionTables';
-import { CreateWorkflowPublishedVersionTable1769698710000 } from '../common/1769698710000-CreateWorkflowPublishedVersionTable';
-import { ExpandSubjectIDColumnLength1769784356000 } from '../common/1769784356000-ExpandSubjectIDColumnLength';
-import { AddWorkflowUnpublishScopeToCustomRoles1769900001000 } from '../common/1769900001000-AddWorkflowUnpublishScopeToCustomRoles';
-import { CreateChatHubToolsTable1770000000000 } from '../common/1770000000000-CreateChatHubToolsTable';
-import { ExpandProviderIdColumnLength1770000000000 } from '../common/1770000000000-ExpandProviderIdColumnLength';
-import { CreateWorkflowBuilderSessionTable1770220686000 } from '../common/1770220686000-CreateWorkflowBuilderSessionTable';
-import { AddScalingFieldsToTestRun1771417407753 } from '../common/1771417407753-AddScalingFieldsToTestRun';
-import { MigrateExternalSecretsToEntityStorage1771500000000 } from '../common/1771500000000-MigrateExternalSecretsToEntityStorage';
-import { AddUnshareScopeToCustomRoles1771500000001 } from '../common/1771500000001-AddUnshareScopeToCustomRoles';
-import { AddFilesColumnToChatHubAgents1771500000002 } from '../common/1771500000002-AddFilesColumnToChatHubAgents';
-import { AddSuggestedPromptsToAgentTable1772000000000 } from '../common/1772000000000-AddSuggestedPromptsToAgentTable';
-import { AddRoleColumnToProjectSecretsProviderAccess1772619247761 } from '../common/1772619247761-AddRoleColumnToProjectSecretsProviderAccess';
-import { ChangeWorkflowPublishedVersionFKsToRestrict1772619247762 } from '../common/1772619247762-ChangeWorkflowPublishedVersionFKsToRestrict';
-import { AddTypeToChatHubSessions1772700000000 } from '../common/1772700000000-AddTypeToChatHubSessions';
-import { CreateRoleMappingRuleTable1772800000000 } from '../common/1772800000000-CreateRoleMappingRuleTable';
-import { CreateCredentialDependencyTable1773000000000 } from '../common/1773000000000-CreateCredentialDependencyTable';
-import { AddRestoreFieldsToWorkflowBuilderSession1774280963551 } from '../common/1774280963551-AddRestoreFieldsToWorkflowBuilderSession';
+import { AddPlanIdToCreditTable1769200000000 } from '../common/1769200000000-AddPlanIdToCreditTable';
+// import { SeedDefaultPlans1769200000000 } from '../common/1769200000000-SeedDefaultPlans';
 import type { Migration } from '../migration-types';
 
 const sqliteMigrations: Migration[] = [
@@ -259,6 +246,9 @@ const sqliteMigrations: Migration[] = [
 	AddWorkflowVersionColumn1761047826451,
 	ChangeDependencyInfoToJson1761655473000,
 	AddWorkflowDescriptionColumn1762177736257,
+	CreateCreditTable1762701298000,
+	CreatePlanTable1762701298000,
+	CreateProjectRoleHistoryTable1762706000000,
 	CreateOAuthEntities1760116750277,
 	BackfillMissingWorkflowHistoryRecords1762763704614,
 	AddIsGlobalColumnToCredentialsTable1762771954619,
@@ -285,24 +275,8 @@ const sqliteMigrations: Migration[] = [
 	AddStoredAtToExecutionEntity1768557000000,
 	AddDynamicCredentialUserEntryTable1768901721000,
 	AddPublishedVersionIdToWorkflowDependency1769000000000,
-	CreateSecretsProviderConnectionTables1769433700000,
-	CreateWorkflowPublishedVersionTable1769698710000,
-	ExpandSubjectIDColumnLength1769784356000,
-	AddWorkflowUnpublishScopeToCustomRoles1769900001000,
-	CreateChatHubToolsTable1770000000000,
-	ExpandProviderIdColumnLength1770000000000,
-	CreateWorkflowBuilderSessionTable1770220686000,
-	AddScalingFieldsToTestRun1771417407753,
-	MigrateExternalSecretsToEntityStorage1771500000000,
-	AddUnshareScopeToCustomRoles1771500000001,
-	AddFilesColumnToChatHubAgents1771500000002,
-	AddSuggestedPromptsToAgentTable1772000000000,
-	AddRoleColumnToProjectSecretsProviderAccess1772619247761,
-	ChangeWorkflowPublishedVersionFKsToRestrict1772619247762,
-	AddTypeToChatHubSessions1772700000000,
-	CreateRoleMappingRuleTable1772800000000,
-	CreateCredentialDependencyTable1773000000000,
-	AddRestoreFieldsToWorkflowBuilderSession1774280963551,
+	AddPlanIdToCreditTable1769200000000,
+	// SeedDefaultPlans1769200000000,
 ];
 
 export { sqliteMigrations };

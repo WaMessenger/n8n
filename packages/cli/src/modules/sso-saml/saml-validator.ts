@@ -29,7 +29,7 @@ export class SamlValidator {
 		this.xmllint = await import('xmllint-wasm');
 	}
 
-	validateIdentityProvider(idp: IdentityProviderInstance) {
+	validateIdentiyProvider(idp: IdentityProviderInstance) {
 		const binding = idp.entityMeta.getSingleSignOnService(
 			this.samlify.Constants.wording.binding.redirect,
 		);
@@ -45,7 +45,7 @@ export class SamlValidator {
 			const idp = this.samlify.IdentityProvider({
 				metadata,
 			});
-			this.validateIdentityProvider(idp);
+			this.validateIdentiyProvider(idp);
 		}
 
 		return validXML;

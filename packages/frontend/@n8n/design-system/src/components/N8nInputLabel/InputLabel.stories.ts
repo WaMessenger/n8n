@@ -4,15 +4,10 @@ import N8nInputLabel from './InputLabel.vue';
 import N8nInput from '../N8nInput';
 
 export default {
-	title: 'Core/Input Label',
+	title: 'Atoms/Input Label',
 	component: N8nInputLabel,
 	argTypes: {},
 	parameters: {
-		docs: {
-			description: {
-				component: 'A label element for form controls with optional helper and required markers.',
-			},
-		},
 		backgrounds: { default: '--color--background--light-2' },
 	},
 };

@@ -20,9 +20,6 @@ interface ReadOnlySettings {
 
 interface WritableSettings {
 	tunnelSubdomain?: string;
-
-	/** Whether `~/.n8n/binaryData` has been migrated to `~/.n8n/storage` */
-	fsStorageMigrated?: boolean;
 }
 
 type Settings = ReadOnlySettings & WritableSettings;
@@ -40,9 +37,6 @@ export class InstanceSettings {
 
 	/** The path to the folder containing installed nodes (like community nodes) */
 	readonly nodesDownloadDir = path.join(this.n8nFolder, 'nodes');
-
-	/** The path to the folder containing generated node definitions (types + schemas) for the workflow SDK */
-	readonly nodeDefinitionsDir = path.join(this.n8nFolder, 'node-definitions');
 
 	private readonly settingsFile = path.join(this.n8nFolder, 'config');
 
@@ -145,14 +139,6 @@ export class InstanceSettings {
 		return this.settings.tunnelSubdomain;
 	}
 
-	get fsStorageMigrated() {
-		return this.settings.fsStorageMigrated === true;
-	}
-
-	markFsStorageMigrated() {
-		this.update({ fsStorageMigrated: true });
-	}
-
 	/**
 	 * Whether this instance is running inside a Docker/Podman/Kubernetes container.
 	 */
@@ -200,7 +186,7 @@ export class InstanceSettings {
 
 			if (!inTest) this.logger.debug(`User settings loaded from: ${this.settingsFile}`);
 
-			const { encryptionKey, tunnelSubdomain, fsStorageMigrated } = settings;
+			const { encryptionKey, tunnelSubdomain } = settings;
 
 			if (encryptionKeyFromEnv && encryptionKey !== encryptionKeyFromEnv) {
 				throw new ApplicationError(
@@ -208,7 +194,7 @@ export class InstanceSettings {
 				);
 			}
 
-			return { encryptionKey, tunnelSubdomain, fsStorageMigrated };
+			return { encryptionKey, tunnelSubdomain };
 		}
 
 		if (!encryptionKeyFromEnv) {

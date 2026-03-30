@@ -54,7 +54,6 @@ import {
 	isCredentialsModalOpen,
 	isPseudoParam,
 	isSplitInBatchesAbsent,
-	isValidJavascriptIdentifier,
 	longestCommonPrefix,
 	prefixMatch,
 	resolveAutocompleteExpression,
@@ -65,7 +64,6 @@ import {
 import { javascriptLanguage } from '@codemirror/lang-javascript';
 import { isPairedItemIntermediateNodesError } from '@/app/utils/expressions';
 import type { TargetNodeParameterContext } from '@/Interface';
-import { useSettingsStore } from '@/app/stores/settings.store';
 
 /**
  * Resolution-based completions offered according to datatype.
@@ -1246,6 +1244,7 @@ export const secretOptions = (base: string) => {
 			return [];
 		}
 		return Object.entries(resolved).map(([secret, value]) => {
+			const needsBracketAccess = /\//.test(secret);
 			const option = createCompletionOption({
 				name: secret,
 				doc: {
@@ -1257,7 +1256,7 @@ export const secretOptions = (base: string) => {
 			});
 
 			// Override the apply handler for keys that need bracket access
-			if (!isValidJavascriptIdentifier(secret)) {
+			if (needsBracketAccess) {
 				option.apply = applyBracketAccessCompletion;
 			}
 
@@ -1270,56 +1269,18 @@ export const secretOptions = (base: string) => {
 
 export const secretProvidersOptions = () => {
 	const externalSecretsStore = useExternalSecretsStore();
-	const settingsStore = useSettingsStore();
 
-	const externalSecretProviderToOption = (provider: string, section?: 'global' | 'project') => {
-		const doc: DocMetadata = {
+	return Object.keys(externalSecretsStore.secretsAsObject).map((provider) =>
+		createCompletionOption({
 			name: provider,
-			returnType: 'Object',
-			description: i18n.baseText('codeNodeEditor.completer.$secrets.provider'),
-			docURL: i18n.baseText('settings.externalSecrets.docs'),
-		};
-		if (section) {
-			doc.section = section;
-			doc.description = i18n.baseText(
-				`codeNodeEditor.completer.$secrets.group.${section}.description`,
-			);
-		}
-
-		return createCompletionOption({
-			name: provider,
-			doc,
-		});
-	};
-
-	const projectSecretsEnabled =
-		settingsStore.moduleSettings['external-secrets']?.forProjects ?? false;
-	if (!projectSecretsEnabled) {
-		return Object.keys(externalSecretsStore.secretsAsObject).map((provider) =>
-			externalSecretProviderToOption(provider),
-		);
-	}
-
-	const globalSecretProviders = Object.keys(externalSecretsStore.globalSecretsAsObject).map(
-		(provider) => externalSecretProviderToOption(provider, 'global'),
+			doc: {
+				name: provider,
+				returnType: 'Object',
+				description: i18n.baseText('codeNodeEditor.completer.$secrets.provider'),
+				docURL: i18n.baseText('settings.externalSecrets.docs'),
+			},
+		}),
 	);
-	const projectSecretProviders = Object.keys(externalSecretsStore.projectSecretsAsObject).map(
-		(provider) => externalSecretProviderToOption(provider, 'project'),
-	);
-	const secretSections: Record<string, CompletionSection> = {
-		project: {
-			name: i18n.baseText('codeNodeEditor.completer.$secrets.group.project'),
-			rank: 1,
-		},
-		global: {
-			name: i18n.baseText('codeNodeEditor.completer.$secrets.group.global'),
-			rank: 2,
-		},
-	};
-	return applySections({
-		options: projectSecretProviders.concat(globalSecretProviders),
-		sections: secretSections,
-	});
 };
 
 /**
@@ -1514,8 +1475,8 @@ export const objectGlobalOptions = () => {
 };
 
 const regexes = {
-	generalRef: /\$[^$'"]+\.(.*)/, // $input. or $json. or $json?. or similar ones
-	selectorRef: /\$\(['"][\S\s]+['"]\)\??\.(.*)/, // $('nodeName'). or $('nodeName')?.
+	generalRef: /\$[^$'"]+\.(.*)/, // $input. or $json. or similar ones
+	selectorRef: /\$\(['"][\S\s]+['"]\)\.(.*)/, // $('nodeName').
 
 	numberLiteral: /\((\d+)\.?(\d*)\)\.(.*)/, // (123). or (123.4).
 	singleQuoteStringLiteral: /('.*')\.([^'{\s])*/, // 'abc'.
@@ -1523,7 +1484,7 @@ const regexes = {
 	doubleQuoteStringLiteral: /(".*")\.([^"{\s])*/, // "abc".
 	dateLiteral: /\(?new Date\(\(?.*?\)\)?\.(.*)/, // new Date(). or (new Date()).
 	arrayLiteral: /\(?(\[.*\])\)?\.(.*)/, // [1, 2, 3].
-	indexedAccess: /([^"{\s]+\[.+\])\??\.(.*)/, // 'abc'[0]. or 'abc'[0]?. or similar ones
+	indexedAccess: /([^"{\s]+\[.+\])\.(.*)/, // 'abc'[0]. or 'abc'.split('')[0] or similar ones
 	objectLiteral: /\(\{.*\}\)\.(.*)/, // ({}).
 
 	mathGlobal: /Math\.(.*)/, // Math.

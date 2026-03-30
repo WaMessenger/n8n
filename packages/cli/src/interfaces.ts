@@ -1,10 +1,4 @@
-import type {
-	ICredentialsBase,
-	IExecutionBase,
-	IExecutionDb,
-	ITagBase,
-	IWorkflowDb,
-} from '@n8n/db';
+import type { ICredentialsBase, IExecutionBase, IExecutionDb, ITagBase } from '@n8n/db';
 import type { AssignableGlobalRole } from '@n8n/permissions';
 import type { Application, Response } from 'express';
 import type {
@@ -53,19 +47,11 @@ export interface IWorkflowResponse extends IWorkflowBase {
 	id: string;
 }
 
-export interface IWorkflowVersionMetadata {
-	versionMetadata?: {
-		name: string | null;
-		description: string | null;
-	} | null;
-}
-
 export interface IWorkflowToImport
 	extends Omit<
-			IWorkflowBase,
-			'staticData' | 'pinData' | 'createdAt' | 'updatedAt' | 'activeVersion'
-		>,
-		IWorkflowVersionMetadata {
+		IWorkflowBase,
+		'staticData' | 'pinData' | 'createdAt' | 'updatedAt' | 'activeVersion'
+	> {
 	owner?:
 		| {
 				type: 'personal';
@@ -79,8 +65,6 @@ export interface IWorkflowToImport
 	parentFolderId: string | null;
 }
 
-export type IWorkflowWithVersionMetadata = IWorkflowDb & IWorkflowVersionMetadata;
-
 // ----------------------------------
 //            credentials
 // ----------------------------------
@@ -92,7 +76,7 @@ export type ICredentialsDecryptedResponse = ICredentialsDecryptedDb;
 export type SaveExecutionDataType = 'all' | 'none';
 
 /** Payload for updating an execution. */
-export type UpdateExecutionPayload = Omit<IExecutionDb, 'id' | 'createdAt' | 'storedAt'>;
+export type UpdateExecutionPayload = Omit<IExecutionDb, 'id' | 'createdAt'>;
 
 // Flatted data to save memory when saving in database or transferring
 // via REST API

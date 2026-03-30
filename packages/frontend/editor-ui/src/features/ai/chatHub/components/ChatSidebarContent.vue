@@ -45,7 +45,7 @@ const groupedConversations = computed(() =>
 		(chatStore.sessions.ids ?? []).reduce<ChatHubSessionDto[]>((acc, id) => {
 			const session = chatStore.sessions.byId[id];
 
-			if (session && session.type !== 'manual') {
+			if (session) {
 				acc.push(session);
 			}
 
@@ -132,11 +132,13 @@ async function handleDeleteSession(sessionId: string) {
 }
 
 function handleNewChatClick() {
-	telemetry.track('User clicked new chat button', { source: 'chat_hub' });
+	telemetry.track('User clicked new chat button', {});
 }
 
 onMounted(() => {
-	void chatStore.fetchSessions(true, { minLoadingTime: 250, type: 'production' });
+	if (!chatStore.sessionsReady) {
+		void chatStore.fetchSessions(true, { minLoadingTime: 250 });
+	}
 });
 </script>
 

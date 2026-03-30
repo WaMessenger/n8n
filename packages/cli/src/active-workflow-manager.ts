@@ -17,7 +17,6 @@ import {
 	ErrorReporter,
 	InstanceSettings,
 	PollContext,
-	StorageConfig,
 	TriggerContext,
 	type IGetExecutePollFunctions,
 	type IGetExecuteTriggerFunctions,
@@ -95,7 +94,6 @@ export class ActiveWorkflowManager {
 		private readonly workflowsConfig: WorkflowsConfig,
 		private readonly push: Push,
 		private readonly eventService: EventService,
-		private readonly storageConfig: StorageConfig,
 	) {
 		this.logger = this.logger.scoped(['workflow-activation']);
 	}
@@ -223,6 +221,7 @@ export class ActiveWorkflowManager {
 				throw error;
 			}
 		}
+		await this.webhookService.populateCache();
 
 		await this.workflowStaticDataService.saveStaticData(workflow);
 
@@ -408,32 +407,7 @@ export class ActiveWorkflowManager {
 
 				this.addQueuedWorkflowActivation(activation, workflowData as WorkflowEntity);
 			};
-
-			const saveFailedExecution = (error: ExecutionError) => {
-				this.logger.info(
-					`The trigger node "${node.name}" of workflow "${workflowData.name}" reported the error: "${error.message}". Saving to failed executions`,
-					{
-						nodeName: node.name,
-						workflowId: workflowData.id,
-						workflowName: workflowData.name,
-					},
-				);
-				void this.executionService
-					.createErrorExecution(error, node, workflowData, workflow, mode)
-					.then(() => {
-						this.executeErrorWorkflow(error, workflowData, mode);
-					});
-			};
-			return new TriggerContext(
-				workflow,
-				node,
-				additionalData,
-				mode,
-				activation,
-				emit,
-				emitError,
-				saveFailedExecution,
-			);
+			return new TriggerContext(workflow, node, additionalData, mode, activation, emit, emitError);
 		};
 	}
 
@@ -454,7 +428,6 @@ export class ActiveWorkflowManager {
 			startedAt: new Date(),
 			stoppedAt: new Date(),
 			status: 'running',
-			storedAt: this.storageConfig.modeTag,
 		};
 
 		executeErrorWorkflow(workflowData, fullRunData, mode);
@@ -610,7 +583,7 @@ export class ActiveWorkflowManager {
 
 			void this.publisher.publishCommand({
 				command: 'add-webhooks-triggers-and-pollers',
-				payload: { workflowId, activeVersionId: dbWorkflow.activeVersionId, activationMode },
+				payload: { workflowId, activeVersionId: dbWorkflow.activeVersionId },
 			});
 
 			return added;
@@ -743,10 +716,9 @@ export class ActiveWorkflowManager {
 	async handleAddWebhooksTriggersAndPollers({
 		workflowId,
 		activeVersionId,
-		activationMode,
 	}: PubSubCommandMap['add-webhooks-triggers-and-pollers']) {
 		try {
-			await this.add(workflowId, activationMode, undefined, {
+			await this.add(workflowId, 'activate', undefined, {
 				shouldPublish: false, // prevent leader from re-publishing message
 			});
 

@@ -179,7 +179,7 @@ export class KafkaTrigger implements INodeType {
 						name: 'allowAutoTopicCreation',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to allow sending message to a previously non-existing topic',
+						description: 'Whether to allow sending message to a previously non exisiting topic',
 					},
 					{
 						displayName: 'Auto Commit Threshold',

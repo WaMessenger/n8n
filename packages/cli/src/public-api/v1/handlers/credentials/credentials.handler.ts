@@ -18,9 +18,8 @@ import {
 	validCredentialsPropertiesForUpdate,
 } from './credentials.middleware';
 import {
-	buildSharedForCredential,
 	CredentialsIsNotUpdatableError,
-	getCredential,
+	getCredentials,
 	getSharedCredentials,
 	removeCredential,
 	sanitizeCredentials,
@@ -29,69 +28,9 @@ import {
 	updateCredential,
 } from './credentials.service';
 import type { CredentialTypeRequest, CredentialRequest } from '../../../types';
-import {
-	apiKeyHasScope,
-	apiKeyHasScopeWithGlobalScopeFallback,
-	projectScope,
-	validCursor,
-} from '../../shared/middlewares/global.middleware';
-import { encodeNextCursor } from '../../shared/services/pagination.service';
-import { CredentialsRepository } from '@n8n/db';
+import { apiKeyHasScope, projectScope } from '../../shared/middlewares/global.middleware';
 
-export = {
-	getCredentials: [
-		apiKeyHasScopeWithGlobalScopeFallback({ scope: 'credential:list' }),
-		validCursor,
-		async (
-			req: CredentialRequest.GetAll,
-			res: express.Response,
-		): Promise<
-			express.Response<{
-				data: Array<{
-					id: string;
-					name: string;
-					type: string;
-					createdAt: Date;
-					updatedAt: Date;
-					shared: ReturnType<typeof buildSharedForCredential>;
-				}>;
-				nextCursor: string | null;
-			}>
-		> => {
-			const offset = Number(req.query.offset) || 0;
-			const limit = Math.min(Number(req.query.limit) || 100, 250);
-
-			const repo = Container.get(CredentialsRepository);
-			const [credentials, count] = await repo.findAndCount({
-				take: limit,
-				skip: offset,
-				select: ['id', 'name', 'type', 'createdAt', 'updatedAt'],
-				relations: ['shared', 'shared.project'],
-				order: { createdAt: 'DESC' },
-			});
-
-			const data = credentials.map((credential: CredentialsEntity) => {
-				const shared = buildSharedForCredential(credential);
-				return {
-					id: credential.id,
-					name: credential.name,
-					type: credential.type,
-					createdAt: credential.createdAt,
-					updatedAt: credential.updatedAt,
-					shared,
-				};
-			});
-
-			return res.json({
-				data,
-				nextCursor: encodeNextCursor({
-					offset,
-					limit,
-					numberOfTotalRecords: count,
-				}),
-			});
-		},
-	],
+export default {
 	createCredential: [
 		validCredentialType,
 		validCredentialsProperties,
@@ -121,12 +60,7 @@ export = {
 		): Promise<express.Response<Partial<CredentialsEntity>>> => {
 			const { id: credentialId } = req.params;
 
-			const existingCredential = await getCredential(credentialId);
-			if (!existingCredential) {
-				return res.status(404).json({ message: 'Credential not found' });
-			}
-
-			if (req.body.isGlobal !== undefined && req.body.isGlobal !== existingCredential.isGlobal) {
+			if (req.body.isGlobal !== undefined) {
 				if (!Container.get(LicenseState).isSharingLicensed()) {
 					return res.status(403).json({ message: 'You are not licensed for sharing credentials' });
 				}
@@ -140,7 +74,11 @@ export = {
 			}
 
 			try {
-				const updatedCredential = await updateCredential(existingCredential, req.user, req.body);
+				const updatedCredential = await updateCredential(credentialId, req.user, req.body);
+
+				if (!updatedCredential) {
+					return res.status(404).json({ message: 'Credential not found' });
+				}
 
 				return res.json(sanitizeCredentials(updatedCredential as CredentialsEntity));
 			} catch (error) {
@@ -189,7 +127,7 @@ export = {
 					credential = shared.credentials;
 				}
 			} else {
-				credential = (await getCredential(credentialId)) as CredentialsEntity;
+				credential = (await getCredentials(credentialId)) as CredentialsEntity;
 			}
 
 			if (!credential) {

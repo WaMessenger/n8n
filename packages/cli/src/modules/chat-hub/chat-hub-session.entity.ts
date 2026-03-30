@@ -1,20 +1,25 @@
-import { ChatHubProvider, type ChatHubSessionType } from '@n8n/api-types';
-import { WithTimestamps, DateTimeColumn, User, CredentialsEntity, WorkflowEntity } from '@n8n/db';
+import { ChatHubProvider } from '@n8n/api-types';
+import {
+	JsonColumn,
+	WithTimestamps,
+	DateTimeColumn,
+	User,
+	CredentialsEntity,
+	WorkflowEntity,
+} from '@n8n/db';
 import {
 	Column,
 	Entity,
 	ManyToOne,
-	ManyToMany,
-	JoinTable,
 	OneToMany,
 	JoinColumn,
 	type Relation,
 	PrimaryGeneratedColumn,
 } from '@n8n/typeorm';
+import type { INode } from 'n8n-workflow';
 
 import type { ChatHubMessage } from './chat-hub-message.entity';
 import type { ChatHubAgent } from './chat-hub-agent.entity';
-import type { ChatHubTool } from './chat-hub-tool.entity';
 
 export interface IChatHubSession {
 	id: string;
@@ -29,7 +34,7 @@ export interface IChatHubSession {
 	workflowId: string | null;
 	agentId: string | null;
 	agentName: string | null;
-	type: ChatHubSessionType;
+	tools: INode[];
 }
 
 @Entity({ name: 'chat_hub_sessions' })
@@ -124,26 +129,14 @@ export class ChatHubSession extends WithTimestamps {
 	agentName: string | null;
 
 	/**
-	 * Whether this session was created from the Chat Hub ('production')
-	 * or from a manual canvas executions ('manual').
-	 */
-	@Column({ type: 'varchar', length: 16, default: 'production' })
-	type: ChatHubSessionType;
-
-	/**
 	 * All messages that belong to this chat session.
 	 */
 	@OneToMany('ChatHubMessage', 'session')
 	messages?: Array<Relation<ChatHubMessage>>;
 
 	/**
-	 * The tools associated with this session via `chat_hub_session_tools` join table.
+	 * The tools available to the agent as JSON `INode` definitions.
 	 */
-	@ManyToMany('ChatHubTool')
-	@JoinTable({
-		name: 'chat_hub_session_tools',
-		joinColumn: { name: 'sessionId', referencedColumnName: 'id' },
-		inverseJoinColumn: { name: 'toolId', referencedColumnName: 'id' },
-	})
-	tools?: Relation<ChatHubTool[]>;
+	@JsonColumn({ default: '[]' })
+	tools: INode[];
 }

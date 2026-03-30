@@ -4,7 +4,12 @@ import { computedAsync, useDebounceFn } from '@vueuse/core';
 
 import get from 'lodash/get';
 
-import type { INodeUpdatePropertiesInformation, IUpdateInformation, InputSize } from '@/Interface';
+import type {
+	INodeUi,
+	INodeUpdatePropertiesInformation,
+	IUpdateInformation,
+	InputSize,
+} from '@/Interface';
 import type {
 	CodeExecutionMode,
 	EditorType,
@@ -17,11 +22,9 @@ import type {
 	NodeParameterValueType,
 } from 'n8n-workflow';
 import {
-	CREDENTIAL_BLANKING_VALUE,
 	CREDENTIAL_EMPTY_VALUE,
 	IconOrEmojiSchema,
 	isResourceLocatorValue,
-	jsonParse,
 	NodeHelpers,
 	resolveRelativePath,
 } from 'n8n-workflow';
@@ -78,7 +81,6 @@ import { useNDVStore } from '@/features/ndv/shared/ndv.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useUIStore } from '@/app/stores/ui.store';
 import type { EventBus } from '@n8n/utils/event-bus';
 import { createEventBus } from '@n8n/utils/event-bus';
@@ -103,17 +105,14 @@ import { useBuilderStore } from '@/features/ai/assistant/builder.store';
 
 import { ElColorPicker, ElDatePicker, ElDialog, ElSwitch } from 'element-plus';
 import {
-	N8nButton,
 	N8nIcon,
 	N8nIconPicker,
 	N8nInput,
 	N8nInputNumber,
 	N8nOption,
 	N8nSelect,
-	N8nSwitch2,
 } from '@n8n/design-system';
-import { useCollectionOverhaul } from '@/app/composables/useCollectionOverhaul';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
+import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 import { isPlaceholderValue } from '@/features/ai/assistant/composables/useBuilderTodos';
 
 type Picker = { $emit: (arg0: string, arg1: Date) => void };
@@ -175,8 +174,7 @@ const telemetry = useTelemetry();
 const credentialsStore = useCredentialsStore();
 const ndvStore = useNDVStore();
 const workflowsStore = useWorkflowsStore();
-const workflowsListStore = useWorkflowsListStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
+const workflowState = injectWorkflowState();
 const settingsStore = useSettingsStore();
 const nodeTypesStore = useNodeTypesStore();
 const uiStore = useUIStore();
@@ -184,7 +182,6 @@ const focusPanelStore = useFocusPanelStore();
 const experimentalNdvStore = useExperimentalNdvStore();
 const projectsStore = useProjectsStore();
 const builderStore = useBuilderStore();
-const { isEnabled: isCollectionOverhaulEnabled } = useCollectionOverhaul();
 
 const expressionLocalResolveCtx = inject(ExpressionLocalResolveContextSymbol, undefined);
 
@@ -202,7 +199,6 @@ const remoteParameterOptionsLoadingIssues = ref<string | null>(null);
 const textEditDialogVisible = ref(false);
 const editDialogClosing = ref(false);
 const tempValue = ref('');
-const jsonValidationError = ref<string | null>(null);
 const activeCredentialType = ref('');
 const dateTimePickerOptions = ref({
 	shortcuts: [
@@ -237,12 +233,10 @@ const isFocused = ref(false);
 // Track when we're switching modes to prevent spurious focus events
 const isSwitchingMode = ref(false);
 
-const node = computed(() => {
-	const contextNode = expressionLocalResolveCtx?.value?.workflow.getNode(
-		expressionLocalResolveCtx.value.nodeName,
-	);
-	return contextNode ?? ndvStore.activeNode ?? undefined;
-});
+const contextNode = expressionLocalResolveCtx?.value?.workflow.getNode(
+	expressionLocalResolveCtx.value.nodeName,
+);
+const node = computed(() => contextNode ?? ndvStore.activeNode ?? undefined);
 const nodeType = computed(
 	() => node.value && nodeTypesStore.getNodeType(node.value.type, node.value.typeVersion),
 );
@@ -267,30 +261,6 @@ const isSecretParameter = computed<boolean>(() => {
 	return getTypeOption('password') === true;
 });
 
-const isJsonPasswordField = computed<boolean>(() => {
-	return props.parameter.type === 'json' && isSecretParameter.value;
-});
-
-// Custom Auth: only credential with top-level "json" field; mask after save (backend redacts by type, not secret flag)
-const isCustomAuthJsonField = computed<boolean>(() => {
-	return props.eventSource === 'credentials' && props.parameter.name === 'json';
-});
-const isCredentialJsonValueRedacted = computed<boolean>(() => {
-	return (
-		props.modelValue === CREDENTIAL_BLANKING_VALUE || props.modelValue === CREDENTIAL_EMPTY_VALUE
-	);
-});
-const showCredentialJsonOverlay = computed<boolean>(() => {
-	return isCustomAuthJsonField.value && isCredentialJsonValueRedacted.value;
-});
-// In dialog, when Custom Auth json is redacted show blank (never show placeholder)
-const credentialJsonEditorValue = computed<string>(() => {
-	if (isCustomAuthJsonField.value && isCredentialJsonValueRedacted.value) {
-		return '';
-	}
-	return modelValueString.value;
-});
-
 const hasRemoteMethod = computed<boolean>(() => {
 	return !!getTypeOption('loadOptionsMethod') || !!getTypeOption('loadOptions');
 });
@@ -303,12 +273,7 @@ const parameterOptions = computed(() => {
 });
 
 const modelValueString = computed<string>(() => {
-	const value = props.modelValue;
-	// For json type parameters, stringify objects to prevent [object object] display
-	if (props.parameter.type === 'json' && typeof value === 'object' && value !== null) {
-		return JSON.stringify(value);
-	}
-	return value as string;
+	return props.modelValue as string;
 });
 
 const modelValueResourceLocator = computed<INodeParameterResourceLocator>(() => {
@@ -339,19 +304,7 @@ const iconPickerValue = computed<DesignSystemIconOrEmoji | undefined>({
 	},
 });
 
-const editorRows = computed(() => {
-	const configuredRows = getTypeOption('rows') as number | undefined;
-	if (configuredRows !== undefined) return configuredRows;
-
-	// Auto-detect: when the stored value contains newlines, use a textarea
-	// so newlines are preserved natively without pipe substitution
-	const value = props.modelValue;
-	if (props.parameter.type === 'string' && typeof value === 'string' && value.includes('\n')) {
-		return Math.max(2, value.split('\n').length);
-	}
-
-	return undefined;
-});
+const editorRows = computed(() => getTypeOption('rows'));
 
 const editorType = computed<EditorType | 'json' | 'code' | 'cssEditor' | undefined>(() => {
 	return getTypeOption('editor');
@@ -439,6 +392,13 @@ const displayValue = computed(() => {
 		returnValue = 'rgba(' + h.join() + ')';
 	}
 
+	if (returnValue !== undefined && returnValue !== null && props.parameter.type === 'string') {
+		const rows = editorRows.value;
+		if (rows === undefined || rows === 1) {
+			returnValue = (returnValue as string).toString().replace(/\n/, '|');
+		}
+	}
+
 	return returnValue as string;
 });
 
@@ -470,7 +430,7 @@ const dependentParametersValues = computedAsync(async () => {
 	}
 
 	// Get the resolved parameter values of the current node
-	const currentNodeParameters = node.value?.parameters;
+	const currentNodeParameters = ndvStore.activeNode?.parameters;
 	try {
 		const resolvedNodeParameters = await workflowHelpers.resolveParameter(currentNodeParameters);
 
@@ -505,12 +465,6 @@ const getStringInputType = computed(() => {
 });
 
 const getIssues = computed<string[]>(() => {
-	const validationError = jsonValidationError.value;
-
-	if (validationError) {
-		return [validationError];
-	}
-
 	if (props.hideIssues || !node.value) {
 		return [];
 	}
@@ -575,7 +529,7 @@ const getIssues = computed<string[]>(() => {
 	} else if (props.parameter.type === 'workflowSelector') {
 		const selected = modelValueResourceLocator.value?.value;
 		if (selected) {
-			const isSelectedArchived = workflowsListStore.allWorkflows.some(
+			const isSelectedArchived = workflowsStore.allWorkflows.some(
 				(resource) => resource.id === selected && resource.isArchived,
 			);
 
@@ -619,10 +573,6 @@ const isSwitch = computed(
 	() => props.parameter.type === 'boolean' && !isModelValueExpression.value,
 );
 
-const switchLabel = computed(() =>
-	i18n.nodeText(node.value?.type).inputLabelDisplayName(props.parameter, props.path),
-);
-
 const isTextarea = computed(
 	() => props.parameter.type === 'string' && editorRows.value !== undefined,
 );
@@ -635,9 +585,6 @@ const parameterInputClasses = computed(() => {
 
 	if (isSwitch.value) {
 		classes['parameter-switch'] = true;
-		if (isCollectionOverhaulEnabled.value) {
-			classes['inline-switch-mode'] = true;
-		}
 	} else {
 		classes['parameter-value-container'] = true;
 	}
@@ -731,9 +678,9 @@ function isRemoteParameterOption(option: INodePropertyOptions) {
 
 function credentialSelected(updateInformation: INodeUpdatePropertiesInformation) {
 	// Update the values on the node
-	workflowDocumentStore?.value?.updateNodeProperties(updateInformation);
+	workflowState.updateNodeProperties(updateInformation);
 
-	const updateNode = workflowDocumentStore?.value?.getNodeByName(updateInformation.name) ?? null;
+	const updateNode = workflowsStore.getNodeByName(updateInformation.name);
 
 	if (updateNode) {
 		// Update the issues
@@ -781,11 +728,10 @@ async function loadRemoteParameterOptions() {
 	// Get the resolved parameter values of the current node
 
 	try {
-		const currentNodeParameters = node.value?.parameters;
+		const currentNodeParameters = (ndvStore.activeNode as INodeUi).parameters;
 		const resolvedNodeParameters = (await workflowHelpers.resolveRequiredParameters(
 			props.parameter,
 			currentNodeParameters,
-			expressionLocalResolveCtx?.value ?? {},
 		)) as INodeParameters;
 		const loadOptionsMethod = getTypeOption('loadOptionsMethod');
 		const loadOptions = getTypeOption('loadOptions');
@@ -801,7 +747,6 @@ async function loadRemoteParameterOptions() {
 			currentNodeParameters: resolvedNodeParameters,
 			credentials: node.value.credentials,
 			projectId: projectsStore.currentProjectId,
-			workflowId: workflowsStore.workflowId,
 		});
 
 		remoteParameterOptions.value = remoteParameterOptions.value.concat(options);
@@ -1116,30 +1061,6 @@ function onResourceLocatorDrop(data: string) {
 	emit('drop', data);
 }
 
-function validateJsonPassword(value: string) {
-	if (!isJsonPasswordField.value || isModelValueExpression.value) {
-		jsonValidationError.value = null;
-		return;
-	}
-
-	if (!value || !value.trim()) {
-		jsonValidationError.value = null;
-		return;
-	}
-
-	try {
-		jsonParse(value);
-		jsonValidationError.value = null;
-	} catch (error) {
-		jsonValidationError.value = i18n.baseText('parameterInput.invalidJson');
-	}
-}
-
-function onJsonPasswordFieldChange(value: string) {
-	validateJsonPassword(value);
-	onUpdateTextInputDebounced(value);
-}
-
 function onUpdateTextInput(value: string) {
 	valueChanged(value);
 	onTextInputChange(value);
@@ -1285,7 +1206,7 @@ const isSingleLineInput = computed(() => {
 
 defineExpose({
 	isSingleLineInput,
-	displaysIssues: displayIssues,
+	displaysIssues: displayIssues.value,
 	focusInput: async () => await setFocus(),
 	selectInput: () => selectInput(),
 });
@@ -1406,7 +1327,6 @@ onUpdated(async () => {
 				'ignore-key-press-canvas',
 				{
 					[$style.noRightCornersInput]: canBeOverridden,
-					'no-right-corners': canBeOverridden,
 				},
 			]"
 			:style="parameterInputWrapperStyle"
@@ -1461,7 +1381,7 @@ onUpdated(async () => {
 				:button-tooltip="
 					parameter.placeholder || i18n.baseText('parameterInput.iconPicker.tooltip')
 				"
-				:button-size="hideLabel ? 'small' : 'large'"
+				button-size="large"
 				:is-read-only="isReadOnly"
 				@update:model-value="valueChanged"
 				@focus="setFocus"
@@ -1552,7 +1472,7 @@ onUpdated(async () => {
 
 						<JsonEditor
 							v-else-if="parameter.type === 'json' && codeEditDialogVisible"
-							:model-value="isCustomAuthJsonField ? credentialJsonEditorValue : modelValueString"
+							:model-value="modelValueString"
 							:is-read-only="isReadOnly"
 							:rows="editorRows"
 							fullscreen
@@ -1693,37 +1613,8 @@ onUpdated(async () => {
 					</template>
 				</JsEditor>
 
-				<div
-					v-else-if="showCredentialJsonOverlay"
-					:class="$style.credentialJsonOverlay"
-					data-test-id="credential-json-overlay"
-				>
-					<JsonEditor
-						:model-value="'***\n***\n***'"
-						:is-read-only="true"
-						:rows="editorRows"
-						:class="$style.credentialJsonEditor"
-					/>
-					<div :class="$style.credentialJsonOverlayButton">
-						<N8nButton
-							size="small"
-							secondary
-							icon="pencil"
-							data-test-id="credential-json-edit-button"
-							@click="valueChanged('')"
-						>
-							{{ i18n.baseText('parameterInput.edit') }}
-						</N8nButton>
-					</div>
-				</div>
-
 				<JsonEditor
-					v-else-if="
-						parameter.type === 'json' &&
-						!codeEditDialogVisible &&
-						!showCredentialJsonOverlay &&
-						!isSecretParameter
-					"
+					v-else-if="parameter.type === 'json' && !codeEditDialogVisible"
 					:model-value="modelValueString"
 					:is-read-only="isReadOnly"
 					:rows="editorRows"
@@ -1771,11 +1662,7 @@ onUpdated(async () => {
 					:title="displayTitle"
 					:placeholder="getPlaceholder()"
 					data-test-id="parameter-input-field"
-					@update:model-value="
-						isJsonPasswordField
-							? onJsonPasswordFieldChange($event)
-							: onUpdateTextInputDebounced($event)
-					"
+					@update:model-value="onUpdateTextInputDebounced($event)"
 					@keydown.stop
 					@focus="setFocus"
 					@blur="onBlur"
@@ -1970,23 +1857,7 @@ onUpdated(async () => {
 				</N8nOption>
 			</N8nSelect>
 
-			<N8nInput
-				v-else-if="parameter.type === 'boolean' && isCollectionOverhaulEnabled && droppable"
-				:size="inputSize"
-				:disabled="isReadOnly"
-				:title="displayTitle"
-				class="switch-droppable-input"
-			>
-				<template #prefix>
-					<N8nSwitch2
-						:model-value="Boolean(displayValue)"
-						:label="switchLabel"
-						:disabled="true"
-						size="small"
-					/>
-				</template>
-			</N8nInput>
-
+			<!-- temporary state of booleans while data is mapped -->
 			<N8nInput
 				v-else-if="parameter.type === 'boolean' && droppable"
 				:size="inputSize"
@@ -1994,17 +1865,6 @@ onUpdated(async () => {
 				:disabled="isReadOnly"
 				:title="displayTitle"
 			/>
-
-			<N8nSwitch2
-				v-else-if="parameter.type === 'boolean' && isCollectionOverhaulEnabled"
-				ref="inputField"
-				:class="{ 'ph-no-capture': shouldRedactValue }"
-				:model-value="Boolean(displayValue)"
-				:disabled="isReadOnly"
-				size="small"
-				@update:model-value="valueChanged"
-			/>
-
 			<ElSwitch
 				v-else-if="parameter.type === 'boolean'"
 				ref="inputField"
@@ -2058,11 +1918,6 @@ onUpdated(async () => {
 	align-self: flex-start;
 	justify-items: center;
 	gap: var(--spacing--xs);
-
-	&.inline-switch-mode {
-		width: 100%;
-		gap: 0;
-	}
 }
 
 .parameter-input {
@@ -2087,17 +1942,11 @@ onUpdated(async () => {
 }
 
 .droppable {
-	--input--border-color: var(--ndv--droppable-parameter--color);
-	--input--border-right-color: var(--ndv--droppable-parameter--color);
-	--input--border-style: dashed;
-	--input--border-width: 1.5px;
+	--input--border-color: transparent;
+	--input--border-right-color: transparent;
 
-	:global(.n8n-input__wrapper) {
-		outline: 1.5px dashed var(--ndv--droppable-parameter--color);
-		outline-offset: -1.5px;
-		transition: none;
-	}
-
+	textarea,
+	input,
 	.cm-editor {
 		border-color: transparent;
 		outline: 1.5px dashed var(--ndv--droppable-parameter--color);
@@ -2111,29 +1960,20 @@ onUpdated(async () => {
 	--input--border-right-color: var(--color--success);
 	--input--color--background: var(--color--foreground--tint-2);
 	--input--border-style: solid;
-	--input--border-width: 1px;
-
-	:global(.n8n-input__wrapper) {
-		outline: 1px solid var(--color--success);
-		outline-offset: -1px;
-		transition: none;
-	}
 
 	textarea,
 	input,
 	.cm-editor {
 		cursor: grabbing !important;
+		border-color: var(--color--success);
+		border-width: 1px;
+		outline: none;
+		transition: none;
 	}
 }
 
 .has-issues {
 	--input--border-color: var(--color--danger);
-}
-
-.switch-droppable-input {
-	.el-input__prefix {
-		left: var(--spacing--2xs);
-	}
 }
 
 .el-dropdown {
@@ -2222,11 +2062,6 @@ onUpdated(async () => {
 		height: 100%;
 	}
 }
-
-.no-right-corners .n8n-input__wrapper {
-	border-top-right-radius: 0;
-	border-bottom-right-radius: 0;
-}
 </style>
 
 <style lang="css" module>
@@ -2250,7 +2085,6 @@ onUpdated(async () => {
 
 .tipVisible {
 	--input--radius--bottom-left: 0;
-	--input--radius--bottom-right: 0;
 	--input-triple--radius--bottom-right: 0;
 }
 
@@ -2287,31 +2121,5 @@ onUpdated(async () => {
 		border-top-left-radius: 0;
 		border-bottom-left-radius: 0;
 	}
-}
-
-.credentialJsonOverlay {
-	position: relative;
-}
-
-.credentialJsonTextarea {
-	pointer-events: none;
-}
-
-.credentialJsonTextarea :global(.input) {
-	color: var(--color--text--tint-2);
-	letter-spacing: 0.05em;
-}
-
-.credentialJsonOverlayButton {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
-}
-
-.credentialJsonOverlayButton > * {
-	pointer-events: auto;
 }
 </style>

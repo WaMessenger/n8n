@@ -37,16 +37,16 @@ export const test = base.extend<ChatHubFixtures>({
 	},
 
 	chatHubProxySetup: [
-		async ({ services }, use) => {
+		async ({ proxyServer }, use) => {
 			// Setup
-			await services.proxy.clearAllExpectations();
-			await services.proxy.loadExpectations('chat-hub', { strictBodyMatching: true });
+			await proxyServer.clearAllExpectations();
+			await proxyServer.loadExpectations('chat-hub', { strictBodyMatching: true });
 
 			await use(undefined);
 
 			// Teardown
 			if (!process.env.CI) {
-				await services.proxy.recordExpectations('chat-hub', {
+				await proxyServer.recordExpectations('chat-hub', {
 					dedupe: true,
 					transform: (expectation) => {
 						const response = expectation.httpResponse as {

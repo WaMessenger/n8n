@@ -2,7 +2,7 @@
 import KeyboardShortcutTooltip from '@/app/components/KeyboardShortcutTooltip.vue';
 import { useI18n } from '@n8n/i18n';
 import { computed } from 'vue';
-import type { ButtonVariant } from '@n8n/design-system';
+import type { ButtonType } from '@n8n/design-system';
 
 import { N8nButton } from '@n8n/design-system';
 
@@ -18,14 +18,14 @@ const props = withDefaults(
 		saved: boolean;
 		isSaving?: boolean;
 		disabled?: boolean;
-		variant?: ButtonVariant;
+		type?: ButtonType;
 		withShortcut?: boolean;
 		shortcutTooltip?: string;
 		savingLabel?: string;
 	}>(),
 	{
 		isSaving: false,
-		variant: 'solid',
+		type: 'primary',
 		withShortcut: false,
 		disabled: false,
 	},
@@ -61,7 +61,7 @@ const shortcutTooltipLabel = computed(() => {
 					:loading="isSaving"
 					:disabled="disabled"
 					:class="$style.button"
-					:variant="variant"
+					:type="type"
 					@click="emit('click')"
 				/>
 			</KeyboardShortcutTooltip>
@@ -71,7 +71,7 @@ const shortcutTooltipLabel = computed(() => {
 				:loading="isSaving"
 				:disabled="disabled"
 				:class="$style.button"
-				:variant="variant"
+				:type="type"
 				@click="emit('click')"
 			/>
 		</template>

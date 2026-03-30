@@ -197,7 +197,7 @@ describe('SAML Login Flow', () => {
 
 			await controller.initSsoGet(req, res);
 
-			expect(samlService.getLoginRequestUrl).toHaveBeenCalledWith('/', undefined, undefined);
+			expect(samlService.getLoginRequestUrl).toHaveBeenCalledWith('/');
 		});
 
 		test('validates redirect URL that is passed in via referrer header', async () => {
@@ -216,7 +216,7 @@ describe('SAML Login Flow', () => {
 
 			await controller.initSsoGet(req, res);
 
-			expect(samlService.getLoginRequestUrl).toHaveBeenCalledWith('/', undefined, undefined);
+			expect(samlService.getLoginRequestUrl).toHaveBeenCalledWith('/');
 		});
 
 		const hostWithoutRedirect = 'http://localhost:5678/';

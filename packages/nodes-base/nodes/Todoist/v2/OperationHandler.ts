@@ -274,7 +274,6 @@ export class GetAllHandler implements OperationHandler {
 		//https://developer.todoist.com/rest/v2/#get-active-tasks
 		const returnAll = ctx.getNodeParameter('returnAll', itemIndex) as boolean;
 		const filters = ctx.getNodeParameter('filters', itemIndex) as IDataObject;
-		const nodeVersion = ctx.getNode().typeVersion;
 
 		validateNodeParameters(
 			filters,
@@ -301,11 +300,7 @@ export class GetAllHandler implements OperationHandler {
 			qs.label = filters.labelId;
 		}
 		if (filters.filter) {
-			if (nodeVersion >= 2.2) {
-				qs.query = filters.filter;
-			} else {
-				qs.filter = filters.filter;
-			}
+			qs.filter = filters.filter;
 		}
 		if (filters.lang) {
 			qs.lang = filters.lang;
@@ -320,9 +315,7 @@ export class GetAllHandler implements OperationHandler {
 			assertParamIsNumber('limit', limit, ctx.getNode());
 		}
 
-		// https://developer.todoist.com/api/v1/#tag/Tasks/operation/get_tasks_by_filter_api_v1_tasks_filter_get
-		const endpoint = qs.query ? '/tasks/filter' : '/tasks';
-		const data = await todoistApiGetAllRequest(ctx, endpoint, qs, limit);
+		const data = await todoistApiGetAllRequest(ctx, '/tasks', qs, limit);
 
 		return { data };
 	}

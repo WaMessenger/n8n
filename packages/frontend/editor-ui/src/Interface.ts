@@ -8,7 +8,7 @@ import type {
 import type { ILogInStatus } from '@/features/settings/users/users.types';
 import type { IUsedCredential } from '@/features/credentials/credentials.types';
 import type { Scope } from '@n8n/permissions';
-import type { NodeCreatorTag, IconName, BinaryMetadata } from '@n8n/design-system';
+import type { NodeCreatorTag, BinaryMetadata } from '@n8n/design-system';
 import type {
 	GenericValue,
 	IConnections,
@@ -40,6 +40,7 @@ import type { Version } from '@n8n/rest-api-client/api/versions';
 import type { Cloud, InstanceUsage } from '@n8n/rest-api-client/api/cloudPlans';
 import type {
 	WorkflowMetadata,
+	WorkflowData,
 	WorkflowDataCreate,
 	WorkflowDataUpdate,
 } from '@n8n/rest-api-client/api/workflows';
@@ -58,6 +59,7 @@ import type { CREDENTIAL_EDIT_MODAL_KEY } from '@/features/credentials/credentia
 import type { BulkCommand, Undoable } from '@/app/models/history';
 
 import type { ProjectSharingData } from '@/features/collaboration/projects/projects.types';
+import type { IconName } from '@n8n/design-system/src/components/N8nIcon/icons';
 import type {
 	BaseFolderItem,
 	FolderListItem,
@@ -158,7 +160,6 @@ export interface INodeUi extends INode {
 	name: string;
 	pinData?: IDataObject;
 	draggable?: boolean;
-	placeholder?: boolean;
 }
 
 export interface INodeTypesMaxCount {
@@ -185,7 +186,7 @@ export interface IAiDataContent {
 }
 
 export interface IStartRunData {
-	workflowId: string;
+	workflowData: WorkflowData;
 	startNodes?: StartNodeData[];
 	destinationNode?: IDestinationNode;
 	runData?: IRunData;
@@ -194,7 +195,6 @@ export interface IStartRunData {
 		name: string;
 		data?: ITaskData;
 	};
-	chatSessionId?: string;
 	agentRequest?: {
 		query: AgentRequestQuery;
 		tool: {
@@ -257,7 +257,10 @@ export interface IWorkflowDb {
 	activeVersionId: string | null;
 	usedCredentials?: IUsedCredential[];
 	meta?: WorkflowMetadata;
-	parentFolder?: ResourceParentFolder & {
+	parentFolder?: {
+		id: string;
+		name: string;
+		parentFolderId: string | null;
 		createdAt?: string;
 		updatedAt?: string;
 	};
@@ -344,7 +347,7 @@ export type WorkflowListItem = Omit<
 	IWorkflowDb,
 	'nodes' | 'connections' | 'pinData' | 'usedCredentials' | 'meta'
 > & {
-	resource?: 'workflow'; // only included if list may contain folders
+	resource: 'workflow';
 	description?: string;
 	hasResolvableCredentials?: boolean;
 };
@@ -639,7 +642,6 @@ export type ModalState = {
 
 export interface NewCredentialsModal extends ModalState {
 	showAuthSelector?: boolean;
-	forceManualMode?: boolean;
 }
 
 export type IRunDataDisplayMode = 'table' | 'json' | 'binary' | 'schema' | 'html' | 'ai';
@@ -676,7 +678,7 @@ export type NodeCreatorOpenSource =
 	| 'plus_endpoint'
 	| 'add_input_endpoint'
 	| 'trigger_placeholder_button'
-	| 'node_shortcut'
+	| 'tab'
 	| 'replace_node_action'
 	| 'node_connection_action'
 	| 'node_connection_drop'
@@ -688,6 +690,7 @@ export type NodeCreatorOpenSource =
 
 export interface INodeCreatorState {
 	itemsFilter: string;
+	showScrim: boolean;
 	rootViewHistory: NodeFilterType[];
 	selectedView: NodeFilterType;
 	openSource: NodeCreatorOpenSource;
@@ -868,11 +871,8 @@ export type CloudUpdateLinkSourceType =
 	| 'ai-builder-sidebar'
 	| 'ai-builder-canvas'
 	| 'custom-roles'
-	| 'custom-roles-selector'
-	| 'custom-roles-list'
 	| 'main-sidebar'
-	| 'chat-hub'
-	| 'empty-state-builder-prompt';
+	| 'chat-hub';
 
 export type UTMCampaign =
 	| 'upgrade-custom-data-filter'
@@ -945,11 +945,9 @@ export type EnterpriseEditionFeatureKey =
 	| 'DebugInEditor'
 	| 'WorkerView'
 	| 'AdvancedPermissions'
+	| 'ApiKeyScopes'
 	| 'EnforceMFA'
-	| 'NamedVersions'
-	| 'Provisioning'
-	| 'PersonalSpacePolicy'
-	| 'CustomRoles';
+	| 'Provisioning';
 
 export type EnterpriseEditionFeatureValue = keyof Omit<FrontendSettings['enterprise'], 'projects'>;
 

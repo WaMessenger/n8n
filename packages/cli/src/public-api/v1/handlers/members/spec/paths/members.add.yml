@@ -1,0 +1,66 @@
+post:
+  x-eov-operation-id: addMember
+  x-eov-operation-handler: v1/handlers/members/members.handler
+  tags:
+    - Members
+  summary: Add member to project
+  description: Add a user to a project with a specific role
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            projectId:
+              type: string
+              description: Project ID
+              example: VmwOO9HeTEj20kxM
+            email:
+              type: string
+              format: email
+              description: Email of the user to invite/add
+              example: user@example.com
+            role:
+              type: integer
+              description: Role to assign (1=viewer, 2=editor, 3=admin)
+              enum: [1, 2, 3]
+              example: 2
+            globalRole:
+              type: string
+              description: Global role for the invited user (defaults to global:member)
+              enum: [global:owner, global:admin, global:member]
+          required:
+            - projectId
+            - email
+            - role
+  responses:
+    '201':
+      description: Member added successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              userId:
+                type: string
+              email:
+                type: string
+              firstName:
+                type: string
+              lastName:
+                type: string
+              projectId:
+                type: string
+              role:
+                type: string
+              message:
+                type: string
+    '400':
+      $ref: '../../../../shared/spec/responses/badRequest.yml'
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'
+    '409':
+      description: Member already exists in project

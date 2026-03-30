@@ -1,23 +1,19 @@
 import isbot from 'isbot';
-import { getHtmlSandboxCSP, isFormHtmlSandboxingDisabled } from 'n8n-core';
-import type {
-	FormFieldsParameter,
-	IDataObject,
-	IExecuteFunctions,
-	INodeProperties,
-	IWebhookFunctions,
-} from 'n8n-workflow';
-import { NodeOperationError, SEND_AND_WAIT_OPERATION, updateDisplayOptions } from 'n8n-workflow';
-
-import { cssVariables } from '../../nodes/Form/cssVariables';
-import { formFieldsProperties } from '../../nodes/Form/Form.node';
+import { getWebhookSandboxCSP } from 'n8n-core';
 import {
-	parseFormFields,
-	prepareFormData,
-	prepareFormFields,
-	prepareFormReturnItem,
-} from '../../nodes/Form/utils/utils';
-import { escapeHtml } from '../utilities';
+	NodeOperationError,
+	SEND_AND_WAIT_OPERATION,
+	tryToParseJsonToFormFields,
+	updateDisplayOptions,
+} from 'n8n-workflow';
+import type {
+	INodeProperties,
+	IExecuteFunctions,
+	IWebhookFunctions,
+	IDataObject,
+	FormFieldsParameter,
+} from 'n8n-workflow';
+
 import { limitWaitTimeOption } from './descriptions';
 import {
 	ACTION_RECORDED_PAGE,
@@ -27,6 +23,15 @@ import {
 	createEmailBodyWithoutN8nAttribution,
 } from './email-templates';
 import type { IEmail } from './interfaces';
+import { cssVariables } from '../../nodes/Form/cssVariables';
+import { formFieldsProperties } from '../../nodes/Form/Form.node';
+import {
+	prepareFormData,
+	prepareFormFields,
+	prepareFormReturnItem,
+	resolveRawData,
+} from '../../nodes/Form/utils/utils';
+import { escapeHtml } from '../utilities';
 
 export type SendAndWaitConfig = {
 	title: string;
@@ -344,13 +349,7 @@ export async function sendAndWaitWebhook(this: IWebhookFunctions) {
 		| 'freeText'
 		| 'customForm';
 
-	if (
-		responseType === 'approval' &&
-		(isbot(req.headers['user-agent']) ||
-			// Microsoft Teams link preview service (SkypeSpaces) automatically fetches
-			// URLs in chat messages for rich previews, which would trigger the approval
-			req.headers['user-agent']?.includes('SkypeSpaces'))
-	) {
+	if (responseType === 'approval' && isbot(req.headers['user-agent'])) {
 		res.send('');
 		return { noWebhookResponse: true };
 	}
@@ -379,9 +378,7 @@ export async function sendAndWaitWebhook(this: IWebhookFunctions) {
 				customCss,
 			});
 
-			if (!isFormHtmlSandboxingDisabled()) {
-				res.setHeader('Content-Security-Policy', getHtmlSandboxCSP());
-			}
+			res.setHeader('Content-Security-Policy', getWebhookSandboxCSP());
 			res.render('form-trigger', data);
 
 			return {
@@ -403,22 +400,26 @@ export async function sendAndWaitWebhook(this: IWebhookFunctions) {
 		let fields: FormFieldsParameter = [];
 
 		if (defineForm === 'json') {
-			fields = parseFormFields(this, {
-				defineForm: 'json',
-				fieldsParameterName: 'jsonOutput',
-			});
+			try {
+				const jsonOutput = this.getNodeParameter('jsonOutput', '', {
+					rawExpressions: true,
+				}) as string;
+
+				fields = tryToParseJsonToFormFields(resolveRawData(this, jsonOutput));
+			} catch (error) {
+				throw new NodeOperationError(this.getNode(), error.message, {
+					description: error.message,
+				});
+			}
 		} else {
-			fields = parseFormFields(this, {
-				defineForm: 'fields',
-				fieldsParameterName: 'formFields.values',
-			});
+			fields = this.getNodeParameter('formFields.values', []) as FormFieldsParameter;
 		}
 
 		if (method === 'GET') {
 			const { formTitle, formDescription, buttonLabel, customCss } =
 				getFormResponseCustomizations(this);
 
-			fields = prepareFormFields(fields);
+			fields = prepareFormFields(this, fields);
 
 			const data = prepareFormData({
 				formTitle,
@@ -433,9 +434,7 @@ export async function sendAndWaitWebhook(this: IWebhookFunctions) {
 				customCss,
 			});
 
-			if (!isFormHtmlSandboxingDisabled()) {
-				res.setHeader('Content-Security-Policy', getHtmlSandboxCSP());
-			}
+			res.setHeader('Content-Security-Policy', getWebhookSandboxCSP());
 			res.render('form-trigger', data);
 
 			return {
@@ -491,6 +490,7 @@ export function getSendAndWaitConfig(context: IExecuteFunctions): SendAndWaitCon
 
 	const responseType = context.getNodeParameter('responseType', 0, 'approval') as string;
 
+	context.setSignatureValidationRequired();
 	const approvedSignedResumeUrl = context.getSignedResumeUrl({ approved: 'true' });
 
 	if (responseType === 'freeText' || responseType === 'customForm') {

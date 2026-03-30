@@ -352,10 +352,8 @@ describe('WorkflowExecuteAdditionalData', () => {
 		});
 
 		it('should return default data', () => {
-			const result = getRunData(workflow);
-			expect(result).toEqual({
+			expect(getRunData(workflow)).toEqual({
 				executionData: createRunExecutionData({
-					resumeToken: result.executionData?.resumeToken,
 					executionData: {
 						contextData: {},
 						metadata: {},
@@ -390,10 +388,8 @@ describe('WorkflowExecuteAdditionalData', () => {
 				executionId: '123',
 				workflowId: '567',
 			};
-			const result = getRunData(workflow, data, parentExecution);
-			expect(result).toEqual({
+			expect(getRunData(workflow, data, parentExecution)).toEqual({
 				executionData: createRunExecutionData({
-					resumeToken: result.executionData?.resumeToken,
 					executionData: {
 						contextData: {},
 						metadata: {},

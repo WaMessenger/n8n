@@ -51,7 +51,6 @@ export const mockNode = ({
 	typeVersion = 1,
 	parameters = {},
 	draggable = undefined,
-	placeholder = undefined,
 }: {
 	id?: INodeUi['id'];
 	name: INodeUi['name'];
@@ -62,20 +61,8 @@ export const mockNode = ({
 	typeVersion?: INodeUi['typeVersion'];
 	parameters?: INodeUi['parameters'];
 	draggable?: INodeUi['draggable'];
-	placeholder?: INodeUi['placeholder'];
 }) =>
-	mock<INodeUi>({
-		id,
-		name,
-		type,
-		position,
-		disabled,
-		issues,
-		typeVersion,
-		parameters,
-		draggable,
-		placeholder,
-	});
+	mock<INodeUi>({ id, name, type, position, disabled, issues, typeVersion, parameters, draggable });
 
 export const mockNodeTypeDescription = ({
 	name = SET_NODE_TYPE,
@@ -282,16 +269,14 @@ export function createMockEnterpriseSettings(
 		binaryDataS3: false,
 		workerView: false,
 		advancedPermissions: false,
-
+		apiKeyScopes: false,
 		workflowDiffs: false,
-		namedVersions: false,
 		projects: {
 			team: {
 				limit: 0,
 			},
 		},
 		customRoles: false,
-		personalSpacePolicy: false,
 		...overrides, // Override with any passed properties
 	};
 }

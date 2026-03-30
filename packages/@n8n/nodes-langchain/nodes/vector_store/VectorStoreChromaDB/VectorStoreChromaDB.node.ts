@@ -12,8 +12,9 @@ import {
 	ApplicationError,
 } from 'n8n-workflow';
 
-import { metadataFilterField, createVectorStoreNode } from '@n8n/ai-utilities';
+import { metadataFilterField } from '@utils/sharedFields';
 
+import { createVectorStoreNode } from '../shared/createVectorStoreNode/createVectorStoreNode';
 import { chromaCollectionRLC } from '../shared/descriptions';
 
 interface ChromaError extends Error {

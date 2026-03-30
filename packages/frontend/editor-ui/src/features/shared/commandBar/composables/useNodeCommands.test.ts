@@ -10,10 +10,6 @@ import type { INodeTypeDescription } from 'n8n-workflow';
 import { getResourcePermissions } from '@n8n/permissions';
 import { useCanvasOperations } from '@/app/composables/useCanvasOperations';
 import { canvasEventBus } from '@/features/workflows/canvas/canvas.eventBus';
-import {
-	useWorkflowDocumentStore,
-	createWorkflowDocumentId,
-} from '@/app/stores/workflowDocument.store';
 
 const mockEditableWorkflow = {
 	value: {
@@ -38,11 +34,6 @@ vi.mock('@/features/workflows/canvas/canvas.eventBus', () => ({
 	canvasEventBus: {
 		emit: vi.fn(),
 	},
-}));
-
-vi.mock('@/app/stores/workflowDocument.store', async (importOriginal) => ({
-	...(await importOriginal()),
-	injectWorkflowDocumentStore: vi.fn().mockReturnValue(null),
 }));
 
 const mockGenerateMergedNodesAndActionsFn = vi.fn().mockReturnValue({ mergedNodes: [] });
@@ -85,7 +76,7 @@ describe('useNodeCommands', () => {
 	});
 
 	beforeEach(() => {
-		setActivePinia(createTestingPinia({ stubActions: false }));
+		setActivePinia(createTestingPinia());
 
 		mockGetResourcePermissions = vi.mocked(getResourcePermissions);
 		const canvasOps = useCanvasOperations();
@@ -177,8 +168,9 @@ describe('useNodeCommands', () => {
 		});
 
 		it('should not include add node command when workflow is archived', () => {
-			const workflowDocumentStore = useWorkflowDocumentStore(createWorkflowDocumentId('123'));
-			workflowDocumentStore.setIsArchived(true);
+			Object.defineProperty(mockWorkflowsStore, 'workflow', {
+				value: { isArchived: true, scopes: [] },
+			});
 
 			const { commands } = useNodeCommands({
 				lastQuery: ref(''),

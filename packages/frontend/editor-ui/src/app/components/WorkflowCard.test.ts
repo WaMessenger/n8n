@@ -14,7 +14,6 @@ import type { ProjectListItem } from '@/features/collaboration/projects/projects
 import { useMessage } from '@/app/composables/useMessage';
 import { useToast } from '@/app/composables/useToast';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { createTestingPinia } from '@pinia/testing';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import { useUsersStore } from '@/features/settings/users/users.store';
@@ -99,7 +98,6 @@ describe('WorkflowCard', () => {
 	let projectsStore: MockedStore<typeof useProjectsStore>;
 	let settingsStore: MockedStore<typeof useSettingsStore>;
 	let workflowsStore: MockedStore<typeof useWorkflowsStore>;
-	let workflowsListStore: MockedStore<typeof useWorkflowsListStore>;
 	let usersStore: MockedStore<typeof useUsersStore>;
 	let message: ReturnType<typeof useMessage>;
 	let toast: ReturnType<typeof useToast>;
@@ -109,7 +107,6 @@ describe('WorkflowCard', () => {
 		projectsStore = mockedStore(useProjectsStore);
 		settingsStore = mockedStore(useSettingsStore);
 		workflowsStore = mockedStore(useWorkflowsStore);
-		workflowsListStore = mockedStore(useWorkflowsListStore);
 		usersStore = mockedStore(useUsersStore);
 		message = useMessage();
 		toast = useToast();
@@ -118,9 +115,7 @@ describe('WorkflowCard', () => {
 			envFeatureFlags: {
 				N8N_ENV_FEAT_DYNAMIC_CREDENTIALS: true,
 			},
-			activeModules: ['dynamic-credentials'],
 		} as unknown as FrontendSettings;
-		vi.spyOn(settingsStore, 'isModuleActive').mockReturnValue(true);
 
 		windowOpenSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 	});
@@ -472,8 +467,8 @@ describe('WorkflowCard', () => {
 		await userEvent.click(getByTestId('action-delete'));
 
 		expect(message.confirm).toHaveBeenCalledTimes(1);
-		expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledTimes(1);
-		expect(workflowsListStore.deleteWorkflow).toHaveBeenCalledWith(data.id);
+		expect(workflowsStore.deleteWorkflow).toHaveBeenCalledTimes(1);
+		expect(workflowsStore.deleteWorkflow).toHaveBeenCalledWith(data.id);
 		expect(toast.showError).not.toHaveBeenCalled();
 		expect(toast.showMessage).toHaveBeenCalledTimes(1);
 		expect(emitted()['workflow:deleted']).toHaveLength(1);
@@ -838,7 +833,7 @@ describe('WorkflowCard', () => {
 		it('should show "Unpublish" action when workflow is published and user has permissions', async () => {
 			const data = createWorkflow({
 				activeVersionId: 'v1', // Published workflow
-				scopes: ['workflow:unpublish'],
+				scopes: ['workflow:update'],
 			});
 
 			const { getByTestId } = renderComponent({ props: { data } });
@@ -858,7 +853,7 @@ describe('WorkflowCard', () => {
 		it('should not show "Unpublish" action when workflow is not published', async () => {
 			const data = createWorkflow({
 				activeVersionId: null, // Not published
-				scopes: ['workflow:unpublish'],
+				scopes: ['workflow:update'],
 			});
 
 			const { getByTestId } = renderComponent({ props: { data } });
@@ -875,10 +870,10 @@ describe('WorkflowCard', () => {
 			expect(actions).not.toHaveTextContent('Unpublish');
 		});
 
-		it('should not show "Unpublish" action when user lacks unpublish permission', async () => {
+		it('should not show "Unpublish" action when user lacks update permission', async () => {
 			const data = createWorkflow({
 				activeVersionId: 'v1',
-				scopes: ['workflow:read'], // No unpublish permission
+				scopes: ['workflow:read'], // No update permission
 			});
 
 			const { getByTestId } = renderComponent({ props: { data } });
@@ -898,7 +893,7 @@ describe('WorkflowCard', () => {
 		it('should emit workflow:unpublished event when unpublish action is successful', async () => {
 			const data = createWorkflow({
 				activeVersionId: 'v1',
-				scopes: ['workflow:unpublish'],
+				scopes: ['workflow:update'],
 			});
 
 			const { getByTestId, emitted } = renderComponent({ props: { data } });

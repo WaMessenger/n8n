@@ -1,4 +1,3 @@
-import { UpdateWorkflowHistoryVersionDto } from '@n8n/api-types';
 import { LicenseState, Logger } from '@n8n/backend-common';
 import { GlobalConfig } from '@n8n/config';
 import type {
@@ -6,6 +5,7 @@ import type {
 	WorkflowEntity,
 	ListQueryDb,
 	WorkflowFolderUnionFull,
+	WorkflowHistoryUpdate,
 	WorkflowHistory,
 } from '@n8n/db';
 import {
@@ -15,13 +15,10 @@ import {
 	WorkflowTagMappingRepository,
 	SharedWorkflowRepository,
 	WorkflowRepository,
-	WorkflowPublishedVersionRepository,
 	WorkflowPublishHistoryRepository,
-	ProjectRepository,
 } from '@n8n/db';
 import { Container, Service } from '@n8n/di';
 import type { Scope } from '@n8n/permissions';
-import { hasGlobalScope } from '@n8n/permissions';
 // eslint-disable-next-line n8n-local-rules/misplaced-n8n-typeorm-import
 import type { EntityManager } from '@n8n/typeorm';
 // eslint-disable-next-line n8n-local-rules/misplaced-n8n-typeorm-import
@@ -31,7 +28,7 @@ import isEqual from 'lodash/isEqual';
 import pick from 'lodash/pick';
 import { FileLocation, BinaryDataService } from 'n8n-core';
 
-import type { INode, INodes, IWorkflowSettings, JsonValue, IConnections } from 'n8n-workflow';
+import type { INode, INodes, IWorkflowSettings, JsonValue } from 'n8n-workflow';
 import {
 	NodeApiError,
 	PROJECT_ROOT,
@@ -43,6 +40,7 @@ import { v4 as uuid } from 'uuid';
 
 import { WorkflowFinderService } from './workflow-finder.service';
 import { WorkflowHistoryService } from './workflow-history/workflow-history.service';
+import { WorkflowSharingService } from './workflow-sharing.service';
 
 import { ActiveWorkflowManager } from '@/active-workflow-manager';
 import { FolderNotFoundError } from '@/errors/folder-not-found.error';
@@ -51,7 +49,6 @@ import { NotFoundError } from '@/errors/response-errors/not-found.error';
 import { WorkflowValidationError } from '@/errors/response-errors/workflow-validation.error';
 import { WorkflowHistoryVersionNotFoundError } from '@/errors/workflow-history-version-not-found.error';
 import { EventService } from '@/events/event.service';
-import { userHasScopes } from '@/permissions.ee/check-access';
 import { ExternalHooks } from '@/external-hooks';
 import { validateEntity } from '@/generic-helpers';
 import { NodeTypes } from '@/node-types';
@@ -82,19 +79,18 @@ export class WorkflowService {
 		private readonly externalHooks: ExternalHooks,
 		private readonly activeWorkflowManager: ActiveWorkflowManager,
 		private readonly roleService: RoleService,
+		private readonly workflowSharingService: WorkflowSharingService,
 		private readonly projectService: ProjectService,
 		private readonly executionRepository: ExecutionRepository,
 		private readonly eventService: EventService,
 		private readonly globalConfig: GlobalConfig,
 		private readonly folderRepository: FolderRepository,
 		private readonly workflowFinderService: WorkflowFinderService,
-		private readonly workflowPublishedVersionRepository: WorkflowPublishedVersionRepository,
 		private readonly workflowPublishHistoryRepository: WorkflowPublishHistoryRepository,
 		private readonly workflowValidationService: WorkflowValidationService,
 		private readonly nodeTypes: NodeTypes,
 		private readonly webhookService: WebhookService,
 		private readonly licenseState: LicenseState,
-		private readonly projectRepository: ProjectRepository,
 	) {}
 
 	async getMany(
@@ -108,61 +104,37 @@ export class WorkflowService {
 		let count;
 		let workflows;
 		let workflowsAndFolders: WorkflowFolderUnionFull[] = [];
+		let sharedWorkflowIds: string[] = [];
 		let isPersonalProject = false;
-		let personalProjectOwnerId: string | null = null;
 
 		if (options?.filter?.projectId) {
-			const project = await this.projectRepository.findOneBy({
-				id: options.filter.projectId as string,
-			});
-			if (!project) {
-				return { workflows: [], count: 0 };
-			}
-			isPersonalProject = project.type === 'personal';
-			personalProjectOwnerId = project.creatorId;
+			const projects = await this.projectService.getProjectRelationsForUser(user);
+			isPersonalProject = !!projects.find(
+				(p) => p.project.id === options.filter?.projectId && p.project.type === 'personal',
+			);
 		}
 
-		// Prepare sharing options for the subquery
-		const sharingOptions: {
-			scopes?: Scope[];
-			projectRoles?: string[];
-			workflowRoles?: string[];
-			isPersonalProject?: boolean;
-			personalProjectOwnerId?: string;
-			onlySharedWithMe?: boolean;
-		} = {};
-
-		if (isPersonalProject && personalProjectOwnerId) {
-			if (personalProjectOwnerId !== user.id && !hasGlobalScope(user, 'workflow:read')) {
-				return { workflows: [], count: 0 };
-			}
-			sharingOptions.isPersonalProject = true;
-			sharingOptions.personalProjectOwnerId = personalProjectOwnerId;
+		if (isPersonalProject) {
+			sharedWorkflowIds =
+				await this.workflowSharingService.getOwnedWorkflowsInPersonalProject(user);
 		} else if (onlySharedWithMe) {
-			sharingOptions.onlySharedWithMe = true;
+			sharedWorkflowIds = await this.workflowSharingService.getSharedWithMeIds(user);
 		} else {
-			// Get roles from scopes
-			const projectRoles = await this.roleService.rolesWithScope('project', requiredScopes);
-			const workflowRoles = await this.roleService.rolesWithScope('workflow', requiredScopes);
-			sharingOptions.scopes = requiredScopes;
-			sharingOptions.projectRoles = projectRoles;
-			sharingOptions.workflowRoles = workflowRoles;
+			sharedWorkflowIds = await this.workflowSharingService.getSharedWorkflowIds(user, {
+				scopes: requiredScopes,
+			});
 		}
 
-		// Use the new subquery-based repository methods
 		if (includeFolders) {
-			[workflowsAndFolders, count] =
-				await this.workflowRepository.getWorkflowsAndFoldersWithCountWithSharingSubquery(
-					user,
-					sharingOptions,
-					options,
-				);
+			[workflowsAndFolders, count] = await this.workflowRepository.getWorkflowsAndFoldersWithCount(
+				sharedWorkflowIds,
+				options,
+			);
 
 			workflows = workflowsAndFolders.filter((wf) => wf.resource === 'workflow');
 		} else {
-			({ workflows, count } = await this.workflowRepository.getManyAndCountWithSharingSubquery(
-				user,
-				sharingOptions,
+			({ workflows, count } = await this.workflowRepository.getManyAndCount(
+				sharedWorkflowIds,
 				options,
 			));
 		}
@@ -313,9 +285,12 @@ export class WorkflowService {
 			aiBuilderAssisted = false,
 			autosaved = false,
 		} = options;
-		const workflow = await this.workflowFinderService.findWorkflowForUser(workflowId, user, [
-			'workflow:update',
-		]);
+		const workflow = await this.workflowFinderService.findWorkflowForUser(
+			workflowId,
+			user,
+			['workflow:update'],
+			{ includeActiveVersion: true },
+		);
 
 		if (!workflow) {
 			this.logger.warn('User attempted to update a workflow without permissions', {
@@ -336,12 +311,10 @@ export class WorkflowService {
 		}
 
 		// Update the workflow's version when changing nodes or connections
-		const hasNodesKey = 'nodes' in workflowUpdateData;
-		const hasConnectionsKey = 'connections' in workflowUpdateData;
-		const nodesChanged = hasNodesKey && !isEqual(workflowUpdateData.nodes, workflow.nodes);
-		const connectionsChanged =
-			hasConnectionsKey && !isEqual(workflowUpdateData.connections, workflow.connections);
-		const saveNewVersion = nodesChanged || connectionsChanged;
+		const saveNewVersion =
+			('nodes' in workflowUpdateData && !isEqual(workflowUpdateData.nodes, workflow.nodes)) ||
+			('connections' in workflowUpdateData &&
+				!isEqual(workflowUpdateData.connections, workflow.connections));
 
 		if (saveNewVersion) {
 			workflowUpdateData.versionId = uuid();
@@ -361,25 +334,10 @@ export class WorkflowService {
 			workflowUpdateData.versionId = workflow.versionId;
 		}
 
-		// check credentials for old format - scope to the workflow's owner project
-		const ownerProject = await this.ownershipService.getWorkflowProjectCached(workflowId);
-		await WorkflowHelpers.replaceInvalidCredentials(workflowUpdateData, ownerProject.id);
+		// check credentials for old format
+		await WorkflowHelpers.replaceInvalidCredentials(workflowUpdateData);
 
 		WorkflowHelpers.addNodeIds(workflowUpdateData);
-		WorkflowHelpers.resolveNodeWebhookIds(workflowUpdateData, this.nodeTypes);
-
-		// Strip redactionPolicy if user lacks scope and value is changing
-		if (
-			workflowUpdateData.settings?.redactionPolicy !== undefined &&
-			workflowUpdateData.settings.redactionPolicy !== workflow.settings?.redactionPolicy
-		) {
-			const canUpdate = await userHasScopes(user, ['workflow:updateRedactionSetting'], false, {
-				workflowId,
-			});
-			if (!canUpdate) {
-				delete workflowUpdateData.settings.redactionPolicy;
-			}
-		}
 
 		// Merge settings to support partial updates
 		if (workflowUpdateData.settings && workflow.settings) {
@@ -515,6 +473,10 @@ export class WorkflowService {
 		return updatedWorkflow;
 	}
 
+	/**
+	 * Private helper to add a workflow to the active workflow manager
+	 * @param rollBackOptions - Optional rollback options
+	 */
 	private async _addToActiveWorkflowManager(
 		user: User,
 		workflowId: string,
@@ -533,6 +495,7 @@ export class WorkflowService {
 				activeVersionId: null,
 				activeVersion: null,
 			};
+			const previouslyActiveId = workflow.activeVersionId;
 			await this.workflowRepository.update(workflowId, rollbackPayload);
 
 			// Also set it in the returned data
@@ -540,37 +503,36 @@ export class WorkflowService {
 			workflow.activeVersionId = rollbackPayload.activeVersionId;
 			workflow.activeVersion = rollbackPayload.activeVersion;
 
-			const message =
-				error instanceof NodeApiError
-					? (error.description ?? error.message)
-					: (error as Error).message;
+			if (!workflow.activeVersionId) {
+				// Emit deactivation event since activation failed
+				this.eventService.emit('workflow-deactivated', {
+					user,
+					workflowId,
+					workflow,
+					publicApi,
+				});
+				assert(previouslyActiveId !== null);
+				await this.workflowPublishHistoryRepository.addRecord({
+					workflowId,
+					versionId: previouslyActiveId,
+					event: 'deactivated',
+					userId: user.id,
+				});
+			}
+			let message;
+			if (error instanceof NodeApiError) message = error.description;
+			message = message ?? (error as Error).message;
+
+			// Now return the original error for UI to display
 			throw new BadRequestError(message);
 		} finally {
 			if (didPublish) {
 				assert(workflow.activeVersionId !== null);
-
-				// Temporary: In the future, the workflow publication service will
-				// manage this mapping. We set it here for now to support incremental
-				// development and testing.
-				if (this.globalConfig.workflows.useWorkflowPublicationService) {
-					await this.workflowPublishedVersionRepository.setPublishedVersion(
-						workflowId,
-						workflow.activeVersionId,
-					);
-				}
-
 				await this.workflowPublishHistoryRepository.addRecord({
 					workflowId,
 					versionId: workflow.activeVersionId,
 					event: 'activated',
 					userId: user.id,
-				});
-
-				this.eventService.emit('workflow-activated', {
-					user,
-					workflowId,
-					workflow,
-					publicApi,
 				});
 			}
 		}
@@ -633,9 +595,12 @@ export class WorkflowService {
 		},
 		publicApi: boolean = false,
 	): Promise<WorkflowEntity> {
-		const workflow = await this.workflowFinderService.findWorkflowForUser(workflowId, user, [
-			'workflow:publish',
-		]);
+		const workflow = await this.workflowFinderService.findWorkflowForUser(
+			workflowId,
+			user,
+			['workflow:publish'],
+			{ includeActiveVersion: true },
+		);
 
 		if (!workflow) {
 			this.logger.warn('User attempted to activate a workflow without permissions', {
@@ -652,7 +617,7 @@ export class WorkflowService {
 		}
 
 		const versionIdToActivate = options?.versionId ?? workflow.versionId;
-		const previousActiveVersionId = workflow.activeVersionId;
+		const wasActive = workflow.activeVersionId !== null;
 
 		let versionToActivate: WorkflowHistory;
 		try {
@@ -677,29 +642,14 @@ export class WorkflowService {
 
 		await this._detectWebhookConflicts(workflow, versionToActivate);
 
-		this._validateNodes(workflowId, versionToActivate.nodes, versionToActivate.connections);
-		await this._validateDynamicCredentials(workflowId, versionToActivate.nodes, workflow.settings);
+		this._validateNodes(workflowId, versionToActivate.nodes);
 		await this._validateSubWorkflowReferences(workflowId, versionToActivate.nodes);
 
-		if (previousActiveVersionId) {
+		if (wasActive) {
 			await this.activeWorkflowManager.remove(workflowId);
-
-			this.eventService.emit('workflow-deactivated', {
-				user,
-				workflowId,
-				workflow,
-				publicApi,
-				deactivatedVersionId: previousActiveVersionId,
-			});
-			await this.workflowPublishHistoryRepository.addRecord({
-				workflowId,
-				versionId: previousActiveVersionId,
-				event: 'deactivated',
-				userId: user.id,
-			});
 		}
 
-		const activationMode = previousActiveVersionId ? 'update' : 'activate';
+		const activationMode = wasActive ? 'update' : 'activate';
 
 		await this.workflowRepository.update(workflowId, {
 			activeVersionId: versionIdToActivate,
@@ -717,6 +667,13 @@ export class WorkflowService {
 			throw new NotFoundError(`Workflow with ID "${workflowId}" could not be found.`);
 		}
 
+		this.eventService.emit('workflow-activated', {
+			user,
+			workflowId,
+			workflow: workflowForActivation,
+			publicApi,
+		});
+
 		await this._addToActiveWorkflowManager(
 			user,
 			workflowId,
@@ -726,12 +683,12 @@ export class WorkflowService {
 		);
 
 		if (options?.name !== undefined || options?.description !== undefined) {
-			const updateFields: UpdateWorkflowHistoryVersionDto = {};
+			const updateFields: WorkflowHistoryUpdate = {};
 			if (options.name !== undefined) updateFields.name = options.name;
 			if (options.description !== undefined) updateFields.description = options.description;
 			await this.workflowHistoryService.updateVersion(
-				workflowId,
 				versionIdToActivate,
+				workflowId,
 				updateFields,
 			);
 		}
@@ -757,17 +714,20 @@ export class WorkflowService {
 	 * Deactivates a workflow by removing it from the active workflow manager and setting activeVersionId to null.
 	 * @param user - The user deactivating the workflow
 	 * @param workflowId - The ID of the workflow to deactivate
-	 * @param options - Optional settings including expectedChecksum for conflict detection and publicApi flag
+	 * @param publicApi - Whether this is called from the public API (affects event emission)
 	 * @returns The deactivated workflow
 	 */
 	async deactivateWorkflow(
 		user: User,
 		workflowId: string,
-		options?: { expectedChecksum?: string; publicApi?: boolean },
+		publicApi: boolean = false,
 	): Promise<WorkflowEntity> {
-		const workflow = await this.workflowFinderService.findWorkflowForUser(workflowId, user, [
-			'workflow:unpublish',
-		]);
+		const workflow = await this.workflowFinderService.findWorkflowForUser(
+			workflowId,
+			user,
+			['workflow:publish'],
+			{ includeActiveVersion: true },
+		);
 
 		if (!workflow) {
 			this.logger.warn('User attempted to deactivate a workflow without permissions', {
@@ -783,10 +743,6 @@ export class WorkflowService {
 			return workflow;
 		}
 
-		if (options?.expectedChecksum) {
-			await this._detectConflicts(workflow, options.expectedChecksum);
-		}
-
 		// Remove from active workflow manager
 		await this.activeWorkflowManager.remove(workflowId);
 
@@ -797,16 +753,9 @@ export class WorkflowService {
 			updatedAt: workflow.updatedAt,
 		});
 
-		const deactivatedVersionId = workflow.activeVersionId;
-
-		// Temporary: will be removed when the workflow publication service manages this.
-		if (this.globalConfig.workflows.useWorkflowPublicationService) {
-			await this.workflowPublishedVersionRepository.removePublishedVersion(workflowId);
-		}
-
 		await this.workflowPublishHistoryRepository.addRecord({
 			workflowId,
-			versionId: deactivatedVersionId,
+			versionId: workflow.activeVersionId,
 			event: 'deactivated',
 			userId: user.id,
 		});
@@ -820,8 +769,7 @@ export class WorkflowService {
 			user,
 			workflowId,
 			workflow,
-			publicApi: options?.publicApi ?? false,
-			deactivatedVersionId,
+			publicApi,
 		});
 
 		return workflow;
@@ -875,7 +823,7 @@ export class WorkflowService {
 	async archive(
 		user: User,
 		workflowId: string,
-		options?: { skipArchived?: boolean; expectedChecksum?: string; publicApi?: boolean },
+		skipArchived: boolean = false,
 	): Promise<WorkflowEntity | undefined> {
 		const workflow = await this.workflowFinderService.findWorkflowForUser(workflowId, user, [
 			'workflow:delete',
@@ -886,25 +834,15 @@ export class WorkflowService {
 		}
 
 		if (workflow.isArchived) {
-			if (options?.skipArchived) {
+			if (skipArchived) {
 				return workflow;
 			}
 
 			throw new BadRequestError('Workflow is already archived.');
 		}
 
-		if (options?.expectedChecksum) {
-			await this._detectConflicts(workflow, options.expectedChecksum);
-		}
-
 		if (workflow.activeVersionId !== null) {
 			await this.activeWorkflowManager.remove(workflowId);
-
-			// Temporary: will be removed when the workflow publication service manages this.
-			if (this.globalConfig.workflows.useWorkflowPublicationService) {
-				await this.workflowPublishedVersionRepository.removePublishedVersion(workflowId);
-			}
-
 			await this.workflowPublishHistoryRepository.addRecord({
 				workflowId,
 				versionId: workflow.activeVersionId,
@@ -929,21 +867,13 @@ export class WorkflowService {
 
 		await this.workflowHistoryService.saveVersion(user, workflow, workflowId);
 
-		this.eventService.emit('workflow-archived', {
-			user,
-			workflowId,
-			publicApi: options?.publicApi ?? false,
-		});
+		this.eventService.emit('workflow-archived', { user, workflowId, publicApi: false });
 		await this.externalHooks.run('workflow.afterArchive', [workflowId]);
 
 		return workflow;
 	}
 
-	async unarchive(
-		user: User,
-		workflowId: string,
-		options?: { publicApi?: boolean },
-	): Promise<WorkflowEntity | undefined> {
+	async unarchive(user: User, workflowId: string): Promise<WorkflowEntity | undefined> {
 		const workflow = await this.workflowFinderService.findWorkflowForUser(workflowId, user, [
 			'workflow:delete',
 		]);
@@ -964,22 +894,10 @@ export class WorkflowService {
 
 		await this.workflowHistoryService.saveVersion(user, workflow, workflowId);
 
-		this.eventService.emit('workflow-unarchived', {
-			user,
-			workflowId,
-			publicApi: options?.publicApi ?? false,
-		});
+		this.eventService.emit('workflow-unarchived', { user, workflowId, publicApi: false });
 		await this.externalHooks.run('workflow.afterUnarchive', [workflowId]);
 
 		return workflow;
-	}
-
-	async archiveForPublicApi(user: User, workflowId: string): Promise<WorkflowEntity | undefined> {
-		return await this.archive(user, workflowId, { skipArchived: true, publicApi: true });
-	}
-
-	async unarchiveForPublicApi(user: User, workflowId: string): Promise<WorkflowEntity | undefined> {
-		return await this.unarchive(user, workflowId, { publicApi: true });
 	}
 
 	async getWorkflowScopes(user: User, workflowId: string): Promise<Scope[]> {
@@ -1078,21 +996,20 @@ export class WorkflowService {
 		const currentChecksum = await calculateWorkflowChecksum(dbWorkflow);
 
 		if (expectedChecksum !== currentChecksum) {
-			throw new ConflictError(
+			throw new BadRequestError(
 				'Your most recent changes may be lost, because someone else just updated this workflow. Open this workflow in a new tab to see those new updates.',
+				100,
 			);
 		}
 	}
 
-	_validateNodes(workflowId: string, nodes: INode[], connections: IConnections) {
+	_validateNodes(workflowId: string, nodes: INode[]) {
 		const nodesToValidate = nodes.reduce<INodes>((acc, node) => {
 			acc[node.name] = node;
 			return acc;
 		}, {});
-
 		const validation = this.workflowValidationService.validateForActivation(
 			nodesToValidate,
-			connections,
 			this.nodeTypes,
 		);
 
@@ -1102,28 +1019,6 @@ export class WorkflowService {
 				error: validation.error,
 			});
 			throw new WorkflowValidationError(validation.error ?? 'Workflow validation failed');
-		}
-	}
-
-	private async _validateDynamicCredentials(
-		workflowId: string,
-		nodes: INode[],
-		workflowSettings?: IWorkflowSettings,
-	) {
-		const validation = await this.workflowValidationService.validateDynamicCredentials(
-			nodes,
-			this.nodeTypes,
-			workflowSettings,
-		);
-
-		if (!validation.isValid) {
-			this.logger.warn('Workflow activation failed dynamic credentials validation', {
-				workflowId,
-				error: validation.error,
-			});
-			throw new WorkflowValidationError(
-				validation.error ?? 'Dynamic credentials validation failed',
-			);
 		}
 	}
 

@@ -6,12 +6,13 @@ import { DataSource as Connection } from '@n8n/typeorm';
 
 export default async () => {
 	const { type: dbType } = Container.get(GlobalConfig).database;
-	if (dbType !== 'postgresdb') return;
+	if (dbType !== 'postgresdb' && dbType !== 'mysqldb') return;
 
-	const connection = new Connection(testDb.getBootstrapDBOptions());
+	const connection = new Connection(testDb.getBootstrapDBOptions(dbType));
 	await connection.initialize();
 
-	const query = 'SELECT datname as "Database" FROM pg_database';
+	const query =
+		dbType === 'postgresdb' ? 'SELECT datname as "Database" FROM pg_database' : 'SHOW DATABASES';
 	const results: Array<{ Database: string }> = await connection.query(query);
 	const databases = results
 		.filter(({ Database: dbName }) => dbName.startsWith(testDb.testDbPrefix))

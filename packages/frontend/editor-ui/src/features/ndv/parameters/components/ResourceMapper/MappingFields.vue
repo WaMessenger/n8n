@@ -21,15 +21,14 @@ import {
 } from '@/app/utils/nodeTypesUtils';
 import { useNodeSpecificationValues } from '../../composables/useNodeSpecificationValues';
 import {
-	N8nButton,
-	N8nDropdownMenu,
 	N8nIcon,
 	N8nIconButton,
 	N8nInputLabel,
+	N8nOption,
+	N8nSelect,
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
-import type { DropdownMenuItemProps } from '@n8n/design-system';
 interface Props {
 	parameter: INodeProperties;
 	path: string;
@@ -118,18 +117,15 @@ const removedFields = computed<ResourceMapperField[]>(() => {
 	return props.fieldsToMap.filter((field) => field.removed === true && field.display);
 });
 
-const addFieldOptions = computed<Array<DropdownMenuItemProps<string>>>(() => {
+const addFieldOptions = computed<Array<{ name: string; value: string; disabled?: boolean }>>(() => {
 	return removedFields.value.map((field) => {
 		return {
-			id: field.id,
-			label: field.displayName,
+			name: field.displayName,
+			value: field.id,
 			disabled: false,
 		};
 	});
 });
-
-const hasSingleFieldOption = computed(() => addFieldOptions.value.length === 1);
-const hasMultipleFieldOptions = computed(() => addFieldOptions.value.length > 1);
 
 const parameterActions = computed<Array<{ label: string; value: string; disabled?: boolean }>>(
 	() => {
@@ -328,9 +324,10 @@ defineExpose({
 						<N8nIcon icon="triangle-alert" size="small" color="warning" />
 					</N8nTooltip>
 					<N8nIconButton
-						variant="ghost"
 						icon="refresh-cw"
+						type="tertiary"
 						size="small"
+						:text="true"
 						:title="locale.baseText('generic.refresh')"
 						:disabled="props.refreshInProgress"
 						@click="onParameterActionSelected('refreshFieldList')"
@@ -387,7 +384,8 @@ defineExpose({
 				:class="['delete-option', 'mt-5xs']"
 			>
 				<N8nIconButton
-					variant="ghost"
+					type="tertiary"
+					text
 					size="small"
 					icon="trash-2"
 					:data-test-id="`remove-field-button-${getParsedFieldName(field.name)}`"
@@ -421,41 +419,27 @@ defineExpose({
 				:class="[$style.parameterIssues, 'ml-5xs']"
 			/>
 		</div>
-		<div
-			v-if="!isReadOnly && addFieldOptions.length > 0"
-			:class="['add-option', $style.addOption]"
-			data-test-id="add-fields-select"
-		>
-			<N8nButton
-				v-if="hasSingleFieldOption"
-				type="highlightFill"
-				icon="plus"
-				:label="
+		<div :class="['add-option', $style.addOption]" data-test-id="add-fields-select">
+			<N8nSelect
+				:placeholder="
 					locale.baseText('resourceMapper.addFieldToSend', {
 						interpolate: { fieldWord: singularFieldWord },
 					})
 				"
-				@click="addField(addFieldOptions[0].id)"
-			/>
-			<N8nDropdownMenu
-				v-else-if="hasMultipleFieldOptions"
-				:items="addFieldOptions"
-				:class="$style.dropdown"
-				:extra-popper-class="$style.dropdownContent"
-				@select="addField"
+				size="small"
+				:teleported="teleported"
+				:disabled="addFieldOptions.length == 0 || isReadOnly"
+				@update:model-value="addField"
 			>
-				<template #trigger>
-					<N8nButton
-						type="highlightFill"
-						icon="plus"
-						:label="
-							locale.baseText('resourceMapper.addFieldToSend', {
-								interpolate: { fieldWord: singularFieldWord },
-							})
-						"
-					/>
-				</template>
-			</N8nDropdownMenu>
+				<N8nOption
+					v-for="item in addFieldOptions"
+					:key="item.value"
+					:label="item.name"
+					:value="item.value"
+					:disabled="item.disabled"
+				>
+				</N8nOption>
+			</N8nSelect>
 		</div>
 	</div>
 </template>
@@ -504,13 +488,5 @@ defineExpose({
 	height: var(--spacing--md);
 	align-items: baseline;
 	gap: var(--spacing--5xs);
-}
-
-.dropdown {
-	display: inline-flex;
-}
-
-.dropdownContent {
-	z-index: var(--ndv--z);
 }
 </style>

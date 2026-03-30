@@ -1,7 +1,6 @@
 import { jsonParse } from 'n8n-workflow';
 import { z } from 'zod';
-
-import { Z } from '../../zod-class';
+import { Z } from 'zod-class';
 
 const VALID_SELECT_FIELDS = [
 	'id',

@@ -150,9 +150,6 @@ export const responseModeProperty: INodeProperties = {
 	options: responseModeOptions,
 	default: 'onReceived',
 	description: 'When and how to respond to the webhook',
-	builderHint: {
-		message: "Use 'responseNode' to respond via a 'Respond to Webhook' node later in the workflow",
-	},
 	displayOptions: {
 		show: {
 			'@version': [1, 1.1, 2],
@@ -174,9 +171,6 @@ export const responseModePropertyStreaming: INodeProperties = {
 	],
 	default: 'onReceived',
 	description: 'When and how to respond to the webhook',
-	builderHint: {
-		message: "Use 'responseNode' to respond via a 'Respond to Webhook' node later in the workflow",
-	},
 	displayOptions: {
 		hide: {
 			'@version': [1, 1.1, 2],
@@ -292,13 +286,12 @@ export const optionsProperty: INodeProperties = {
 			description: 'Whether to ignore requests from bots like link previewers and web crawlers',
 		},
 		{
-			displayName: 'IP(s) Allowlist',
+			displayName: 'IP(s) Whitelist',
 			name: 'ipWhitelist',
 			type: 'string',
-			placeholder: 'e.g. 127.0.0.1, 192.168.1.0/24',
+			placeholder: 'e.g. 127.0.0.1',
 			default: '',
-			description:
-				'Comma-separated list of allowed IP addresses or CIDR ranges. Leave empty to allow all IPs.',
+			description: 'Comma-separated list of allowed IP addresses. Leave empty to allow all IPs.',
 		},
 		{
 			displayName: 'No Response Body',

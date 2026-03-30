@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ref, type Ref } from 'vue';
 
-import type { ChatMessage, ChatMessageText, ChatOptions } from '@n8n/chat/types';
+import type { ChatMessage, ChatMessageText } from '@n8n/chat/types';
 import { StreamingMessageManager } from '@n8n/chat/utils/streaming';
 import {
 	handleStreamingChunk,
@@ -139,118 +139,43 @@ describe('streamingHandlers', () => {
 	});
 
 	describe('handleNodeComplete', () => {
-		const mockOptions: ChatOptions = {
-			webhookUrl: 'http://test.com',
-			i18n: {
-				en: {
-					title: '',
-					subtitle: '',
-					footer: '',
-					getStarted: '',
-					inputPlaceholder: '',
-					closeButtonTooltip: '',
-				},
-			},
-		};
-		const userMessage = 'test message';
-
-		it('should mark run as complete', async () => {
+		it('should mark run as complete', () => {
 			// Setup initial state
 			streamingManager.addRunToActive('node-1', 0);
 
-			await handleNodeComplete('node-1', streamingManager, 0, userMessage, mockOptions, messages);
+			handleNodeComplete('node-1', streamingManager, 0);
 
 			expect(streamingManager.areAllRunsComplete()).toBe(true);
 		});
 
-		it('should handle multiple runs completion', async () => {
+		it('should handle multiple runs completion', () => {
 			// Setup two runs
 			streamingManager.addRunToActive('node-1', 0);
 			streamingManager.addRunToActive('node-1', 1);
 
 			// Complete first run
-			await handleNodeComplete('node-1', streamingManager, 0, userMessage, mockOptions, messages);
+			handleNodeComplete('node-1', streamingManager, 0);
 			expect(streamingManager.areAllRunsComplete()).toBe(false);
 
 			// Complete second run
-			await handleNodeComplete('node-1', streamingManager, 1, userMessage, mockOptions, messages);
+			handleNodeComplete('node-1', streamingManager, 1);
 			expect(streamingManager.areAllRunsComplete()).toBe(true);
 		});
 
-		it('should handle runs without runIndex', async () => {
+		it('should handle runs without runIndex', () => {
 			streamingManager.addRunToActive('node-1');
 
-			await handleNodeComplete(
-				'node-1',
-				streamingManager,
-				undefined,
-				userMessage,
-				mockOptions,
-				messages,
-			);
+			handleNodeComplete('node-1', streamingManager);
 
 			expect(streamingManager.areAllRunsComplete()).toBe(true);
 		});
 
-		it('should handle errors gracefully', async () => {
+		it('should handle errors gracefully', () => {
 			const invalidStreamingManager = null as unknown as StreamingMessageManager;
 
-			await expect(
-				handleNodeComplete(
-					'node-1',
-					invalidStreamingManager,
-					undefined,
-					userMessage,
-					mockOptions,
-					messages,
-				),
-			).resolves.not.toThrow();
-		});
-
-		it('should call afterMessageSent hook when provided', async () => {
-			const afterMessageSent = vi.fn();
-			const optionsWithHook: ChatOptions = {
-				...mockOptions,
-				afterMessageSent,
-			};
-
-			// Setup and add a message
-			streamingManager.addRunToActive('node-1', 0);
-			const message = streamingManager.getRunMessage('node-1', 0);
-
-			await handleNodeComplete(
-				'node-1',
-				streamingManager,
-				0,
-				userMessage,
-				optionsWithHook,
-				messages,
-			);
-
-			expect(afterMessageSent).toHaveBeenCalledWith(userMessage, {
-				message,
-				hasReceivedChunks: true,
-			});
-		});
-
-		it('should not call afterMessageSent hook if no message exists', async () => {
-			const afterMessageSent = vi.fn();
-			const optionsWithHook: ChatOptions = {
-				...mockOptions,
-				afterMessageSent,
-			};
-
-			// Don't add any message
-			await handleNodeComplete(
-				'node-1',
-				streamingManager,
-				0,
-				userMessage,
-				optionsWithHook,
-				messages,
-			);
-
-			expect(afterMessageSent).not.toHaveBeenCalled();
+			expect(() => {
+				handleNodeComplete('node-1', invalidStreamingManager);
+			}).not.toThrow();
 		});
 	});
 });

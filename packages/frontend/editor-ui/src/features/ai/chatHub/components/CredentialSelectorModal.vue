@@ -3,6 +3,8 @@ import { ref, computed } from 'vue';
 import { N8nButton, N8nHeading, N8nText } from '@n8n/design-system';
 import Modal from '@/app/components/Modal.vue';
 import { createEventBus } from '@n8n/utils/event-bus';
+import { type ChatHubLLMProvider, PROVIDER_CREDENTIAL_TYPE_MAP } from '@n8n/api-types';
+import { providerDisplayNames } from '@/features/ai/chatHub/constants';
 import CredentialIcon from '@/features/credentials/components/CredentialIcon.vue';
 import CredentialPicker from '@/features/credentials/components/CredentialPicker/CredentialPicker.vue';
 import { useI18n } from '@n8n/i18n';
@@ -11,10 +13,9 @@ import { useTelemetry } from '@/app/composables/useTelemetry';
 const props = defineProps<{
 	modalName: string;
 	data: {
-		credentialType: string;
-		displayName: string;
+		provider: ChatHubLLMProvider;
 		initialValue: string | null;
-		onSelect: (credentialId: string | null) => void;
+		onSelect: (provider: ChatHubLLMProvider, credentialId: string | null) => void;
 	};
 }>();
 
@@ -24,7 +25,7 @@ const telemetry = useTelemetry();
 const modalBus = ref(createEventBus());
 const selectedCredentialId = ref<string | null>(props.data.initialValue);
 
-const displayName = computed(() => props.data.displayName);
+const credentialType = computed(() => PROVIDER_CREDENTIAL_TYPE_MAP[props.data.provider]);
 
 function onCredentialSelect(credentialId: string) {
 	selectedCredentialId.value = credentialId;
@@ -42,13 +43,13 @@ function onDeleteCredential(credentialId: string) {
 	selectedCredentialId.value = null;
 
 	if (credentialId === props.data.initialValue) {
-		props.data.onSelect(null);
+		props.data.onSelect(props.data.provider, null);
 	}
 }
 
 function onCredentialModalOpened(credentialId?: string) {
 	telemetry.track('User opened Credential modal', {
-		credential_type: props.data.credentialType,
+		credential_type: credentialType.value,
 		source: 'chat',
 		new_credential: !credentialId,
 		workflow_id: null,
@@ -57,7 +58,7 @@ function onCredentialModalOpened(credentialId?: string) {
 
 function onConfirm() {
 	if (selectedCredentialId.value) {
-		props.data.onSelect(selectedCredentialId.value);
+		props.data.onSelect(props.data.provider, selectedCredentialId.value);
 		modalBus.value.emit('close');
 	}
 }
@@ -79,7 +80,7 @@ function onCancel() {
 		<template #header>
 			<div :class="$style.header">
 				<CredentialIcon
-					:credential-type-name="data.credentialType"
+					:credential-type-name="PROVIDER_CREDENTIAL_TYPE_MAP[data.provider]"
 					:size="24"
 					:class="$style.icon"
 				/>
@@ -87,7 +88,7 @@ function onCancel() {
 					{{
 						i18n.baseText('chatHub.credentials.selector.title', {
 							interpolate: {
-								provider: displayName,
+								provider: providerDisplayNames[data.provider],
 							},
 						})
 					}}
@@ -100,7 +101,7 @@ function onCancel() {
 					{{
 						i18n.baseText('chatHub.credentials.selector.chooseOrCreate', {
 							interpolate: {
-								provider: displayName,
+								provider: providerDisplayNames[data.provider],
 							},
 						})
 					}}
@@ -108,8 +109,8 @@ function onCancel() {
 				<div :class="$style.credentialContainer">
 					<CredentialPicker
 						:class="$style.credentialPicker"
-						:app-name="displayName"
-						:credential-type="data.credentialType"
+						:app-name="providerDisplayNames[data.provider]"
+						:credential-type="credentialType"
 						:selected-credential-id="selectedCredentialId"
 						:show-delete="true"
 						:hide-create-new="true"
@@ -123,10 +124,10 @@ function onCancel() {
 		</template>
 		<template #footer>
 			<div :class="$style.footer">
-				<N8nButton variant="subtle" @click="onCancel">
+				<N8nButton type="tertiary" @click="onCancel">
 					{{ i18n.baseText('chatHub.credentials.selector.cancel') }}
 				</N8nButton>
-				<N8nButton variant="solid" :disabled="!selectedCredentialId" @click="onConfirm">
+				<N8nButton type="primary" :disabled="!selectedCredentialId" @click="onConfirm">
 					{{ i18n.baseText('chatHub.credentials.selector.confirm') }}
 				</N8nButton>
 			</div>

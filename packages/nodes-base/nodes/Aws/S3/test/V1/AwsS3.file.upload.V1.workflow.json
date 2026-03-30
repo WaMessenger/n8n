@@ -41,15 +41,11 @@
 		},
 		{
 			"parameters": {
-				"data": [
-					{
-						"key": "value"
-					}
-				]
+				"jsCode": "return [{ key: \"value\" }];"
 			},
 			"id": "e12f1876-cfd1-47a4-a21b-d478452683bc",
 			"name": "Code",
-			"type": "n8n-nodes-testing.testData",
+			"type": "n8n-nodes-base.code",
 			"typeVersion": 1,
 			"position": [720, 340]
 		}

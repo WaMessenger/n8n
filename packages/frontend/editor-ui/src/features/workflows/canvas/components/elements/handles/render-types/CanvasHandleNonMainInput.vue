@@ -28,8 +28,6 @@ const isHandlePlusAvailable = computed(
 	() => !isConnected.value || !maxConnections.value || maxConnections.value > 1,
 );
 
-const isHovered = ref(false);
-
 const isHandlePlusVisible = computed(
 	() => !isConnecting.value || isHovered.value || !maxConnections.value || maxConnections.value > 1,
 );
@@ -40,6 +38,8 @@ const handleStyles = computed(() => ({
 	'--handle--border--lightness--light': handleLightness.value.light,
 	'--handle--border--lightness--dark': handleLightness.value.dark,
 }));
+
+const isHovered = ref(false);
 
 function onMouseEnter() {
 	isHovered.value = true;

@@ -11,19 +11,11 @@
 		},
 		{
 			"parameters": {
-				"data": [
-					{
-						"a": {
-							"b": {
-								"c": 1
-							}
-						}
-					}
-				]
+				"jsCode": "return [\n  {\n    json: {\n      a: {\n        b: {\n          c: 1\n        }\n      }\n    }\n  }\n];\n"
 			},
 			"id": "be80ce82-d312-460d-ac79-05c0626845ad",
 			"name": "Code",
-			"type": "n8n-nodes-testing.testData",
+			"type": "n8n-nodes-base.code",
 			"typeVersion": 1,
 			"position": [1080, 380]
 		},

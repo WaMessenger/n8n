@@ -17,9 +17,8 @@ import {
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
-import { formatTimestamp, getVersionLabel } from '@/features/workflows/workflowHistory/utils';
+import { formatTimestamp, generateVersionName } from '@/features/workflows/workflowHistory/utils';
 import type { WorkflowHistoryAction } from '@/features/workflows/workflowHistory/types';
-import omit from 'lodash/omit';
 
 const i18n = useI18n();
 
@@ -27,7 +26,7 @@ const props = defineProps<{
 	workflow: IWorkflowDb | null;
 	workflowVersion: WorkflowVersion | null;
 	actions: Array<UserAction<IUser>>;
-	isPublished?: boolean;
+	isVersionActive?: boolean;
 	isListLoading?: boolean;
 	isFirstItemShown?: boolean;
 }>();
@@ -40,9 +39,9 @@ const workflowVersionPreview = computed<IWorkflowDb | undefined>(() => {
 	if (!props.workflowVersion || !props.workflow) {
 		return;
 	}
-	const workflowWithoutPinData = omit(props.workflow, 'pinData');
+	const { pinData, ...workflow } = props.workflow;
 	return {
-		...workflowWithoutPinData,
+		...workflow,
 		nodes: props.workflowVersion.nodes,
 		connections: props.workflowVersion.connections,
 	};
@@ -57,14 +56,12 @@ const formattedCreatedAt = computed<string>(() => {
 });
 
 const versionNameDisplay = computed(() => {
-	if (!props.workflowVersion) {
-		return '';
+	if (props.workflowVersion?.name) {
+		return props.workflowVersion.name;
 	}
-
-	return getVersionLabel({
-		workflowHistory: props.workflowVersion,
-		currentVersionId: props.workflow?.versionId,
-	});
+	return props.isVersionActive && props.workflowVersion
+		? generateVersionName(props.workflowVersion.versionId)
+		: formattedCreatedAt.value;
 });
 
 const MAX_DESCRIPTION_LENGTH = 200;
@@ -90,7 +87,7 @@ const actions = computed(() => {
 		filteredActions = filteredActions.filter((action) => action.value !== 'restore');
 	}
 
-	if (props.isPublished) {
+	if (props.isVersionActive) {
 		filteredActions = filteredActions.filter((action) => action.value !== 'publish');
 	} else {
 		filteredActions = filteredActions.filter((action) => action.value !== 'unpublish');
@@ -134,10 +131,7 @@ watch(
 		<div v-if="props.workflowVersion" :class="$style.info">
 			<div :class="$style.card">
 				<div :class="$style.descriptionBox">
-					<N8nTooltip v-if="versionNameDisplay" placement="right" :show-after="300">
-						<template #content>
-							{{ formattedCreatedAt }}
-						</template>
+					<N8nTooltip v-if="versionNameDisplay" :content="versionNameDisplay">
 						<N8nText :class="$style.mainLine" bold color="text-dark">{{
 							versionNameDisplay
 						}}</N8nText>
@@ -160,7 +154,7 @@ watch(
 					data-test-id="workflow-history-content-actions"
 					@action="onAction"
 				>
-					<N8nButton variant="subtle" size="large" data-test-id="action-toggle-button">
+					<N8nButton type="tertiary" size="large" data-test-id="action-toggle-button">
 						{{ i18n.baseText('workflowHistory.content.actions') }}
 						<N8nIcon class="ml-3xs" icon="chevron-down" size="small" />
 					</N8nButton>
@@ -211,7 +205,6 @@ $descriptionBoxMaxWidth: 330px;
 }
 
 .mainLine {
-	display: block;
 	@include mixins.utils-ellipsis;
 	cursor: default;
 }

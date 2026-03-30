@@ -16,14 +16,7 @@ describe(usePopOutWindow, () => {
 			Object.assign(window, {
 				open: () =>
 					({
-						document: {
-							body: { append: vi.fn(), setAttribute: vi.fn(), removeAttribute: vi.fn() },
-							head: { appendChild: vi.fn(), querySelectorAll: vi.fn(() => []) },
-							documentElement: { style: {} },
-							createElement: vi.fn(() => ({ setAttribute: vi.fn() })),
-							querySelector: vi.fn(),
-							styleSheets: [],
-						},
+						document: { body: { append: vi.fn() } },
 						addEventListener: vi.fn(),
 						close: vi.fn(),
 					}) as unknown as Window,

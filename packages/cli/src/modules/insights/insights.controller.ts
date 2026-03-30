@@ -100,10 +100,16 @@ export class InsightsController {
 	}
 
 	private validateQueryDates(query: InsightsDateFilterDto | ListInsightsWorkflowQueryDto) {
+		const inThePast = (date?: Date) => !date || date <= new Date();
+		const dateInThePastSchema = z.coerce
+			.date()
+			.optional()
+			.refine(inThePast, { message: 'must be in the past' });
+
 		const schema = z
 			.object({
-				startDate: z.coerce.date().optional(),
-				endDate: z.coerce.date().optional(),
+				startDate: dateInThePastSchema,
+				endDate: dateInThePastSchema,
 			})
 			.refine(
 				(data) => {

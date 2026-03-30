@@ -37,7 +37,7 @@ const showError = vi.fn();
 const removeNodeFromMergedNodes = vi.fn();
 
 const usersStore = {
-	isAdminOrOwner: true,
+	isInstanceOwner: true,
 };
 
 vi.mock('@/features/credentials/credentials.store', () => ({
@@ -58,7 +58,6 @@ vi.mock('@/app/stores/nodeTypes.store', () => ({
 		getCommunityNodeAttributes,
 		getNodeTypes,
 		communityNodeType: vi.fn(() => ({ isOfficialNode: true })),
-		fetchCommunityNodePreviews: vi.fn(),
 	})),
 }));
 
@@ -211,7 +210,7 @@ describe('CommunityNodeDetails', () => {
 	});
 
 	it('should not render install button if not instance owner', async () => {
-		usersStore.isAdminOrOwner = false;
+		usersStore.isInstanceOwner = false;
 
 		const wrapper = renderComponent({ pinia });
 

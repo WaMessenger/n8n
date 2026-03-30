@@ -27,7 +27,6 @@ import type { UserInvitationResult } from '../../shared/utils/users';
 
 import { EventService } from '@/events/event.service';
 import { ExternalHooks } from '@/external-hooks';
-import { JwtService } from '@/services/jwt.service';
 import { PasswordUtility } from '@/services/password.utility';
 import { UserManagementMailer } from '@/user-management/email';
 
@@ -57,23 +56,19 @@ describe('InvitationController', () => {
 		jest.restoreAllMocks();
 	});
 
-	function invitationToken(inviterId: string, inviteeId: string): string {
-		return Container.get(JwtService).sign({ inviterId, inviteeId }, { expiresIn: '90d' });
-	}
-
-	describe('POST /invitations/accept', () => {
+	describe('POST /invitations/:id/accept', () => {
 		test('should fill out a member shell', async () => {
 			const memberShell = await createUserShell(GLOBAL_MEMBER_ROLE);
-			const token = invitationToken(instanceOwner.id, memberShell.id);
+
 			const memberProps = {
-				token,
+				inviterId: instanceOwner.id,
 				firstName: randomName(),
 				lastName: randomName(),
 				password: randomValidPassword(),
 			};
 
 			const response = await testServer.authlessAgent
-				.post('/invitations/accept')
+				.post(`/invitations/${memberShell.id}/accept`)
 				.send(memberProps)
 				.expect(200);
 
@@ -95,16 +90,16 @@ describe('InvitationController', () => {
 
 		test('should fill out an admin shell', async () => {
 			const adminShell = await createUserShell(GLOBAL_ADMIN_ROLE);
-			const token = invitationToken(instanceOwner.id, adminShell.id);
+
 			const memberProps = {
-				token,
+				inviterId: instanceOwner.id,
 				firstName: randomName(),
 				lastName: randomName(),
 				password: randomValidPassword(),
 			};
 
 			const response = await testServer.authlessAgent
-				.post('/invitations/accept')
+				.post(`/invitations/${adminShell.id}/accept`)
 				.send(memberProps)
 				.expect(200);
 
@@ -129,34 +124,41 @@ describe('InvitationController', () => {
 				email: randomEmail(),
 				role: { slug: 'global:member' },
 			});
-			const validToken = invitationToken(instanceOwner.id, memberShell.id);
 
-			const invalidPayloads = [
+			const invalidPaylods = [
 				{
 					firstName: randomName(),
 					lastName: randomName(),
 					password: randomValidPassword(),
 				},
 				{
-					token: validToken,
+					inviterId: instanceOwner.id,
 					firstName: randomName(),
 					password: randomValidPassword(),
 				},
 				{
-					token: validToken,
+					inviterId: instanceOwner.id,
+					firstName: randomName(),
+					password: randomValidPassword(),
+				},
+				{
+					inviterId: instanceOwner.id,
 					firstName: randomName(),
 					lastName: randomName(),
 				},
 				{
-					token: validToken,
+					inviterId: instanceOwner.id,
 					firstName: randomName(),
 					lastName: randomName(),
 					password: randomInvalidPassword(),
 				},
 			];
 
-			for (const payload of invalidPayloads) {
-				await testServer.authlessAgent.post('/invitations/accept').send(payload).expect(400);
+			for (const payload of invalidPaylods) {
+				await testServer.authlessAgent
+					.post(`/invitations/${memberShell.id}/accept`)
+					.send(payload)
+					.expect(400);
 
 				const storedMemberShell = await userRepository.findOneByOrFail({
 					email: memberShell.email,
@@ -170,15 +172,18 @@ describe('InvitationController', () => {
 
 		test('should fail with already accepted invite', async () => {
 			const member = await createMember();
-			const token = invitationToken(instanceOwner.id, member.id);
+
 			const memberProps = {
-				token,
+				inviterId: instanceOwner.id,
 				firstName: randomName(),
 				lastName: randomName(),
 				password: randomValidPassword(),
 			};
 
-			await testServer.authlessAgent.post('/invitations/accept').send(memberProps).expect(400);
+			await testServer.authlessAgent
+				.post(`/invitations/${member.id}/accept`)
+				.send(memberProps)
+				.expect(400);
 
 			const storedMember = await userRepository.findOneByOrFail({
 				email: member.email,
@@ -250,12 +255,8 @@ describe('InvitationController', () => {
 
 			const inviteUrl = new URL(user.inviteAcceptUrl);
 
-			const token = inviteUrl.searchParams.get('token');
-			expect(typeof token).toBe('string');
-			expect(token!.length).toBeGreaterThan(0);
-			// IAM-403: invite links are token-only; legacy params must not be present
-			expect(inviteUrl.searchParams.get('inviterId')).toBeNull();
-			expect(inviteUrl.searchParams.get('inviteeId')).toBeNull();
+			expect(inviteUrl.searchParams.get('inviterId')).toBe(instanceOwner.id);
+			expect(inviteUrl.searchParams.get('inviteeId')).toBe(user.id);
 		});
 
 		test('should create member shell', async () => {

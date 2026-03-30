@@ -53,56 +53,40 @@ describe('CollaborationService', () => {
 		await cacheService.reset();
 	});
 
-	const sendWorkflowOpenedMessage = async (
-		workflowId: string,
-		userId: string,
-		clientId = 'test-client-id',
-	) => {
+	const sendWorkflowOpenedMessage = async (workflowId: string, userId: string) => {
 		const openMessage: WorkflowOpenedMessage = {
 			type: 'workflowOpened',
 			workflowId,
 		};
 
-		return await collaborationService.handleUserMessage(userId, clientId, openMessage);
+		return await collaborationService.handleUserMessage(userId, openMessage);
 	};
 
-	const sendWorkflowClosedMessage = async (
-		workflowId: string,
-		userId: string,
-		clientId = 'test-client-id',
-	) => {
+	const sendWorkflowClosedMessage = async (workflowId: string, userId: string) => {
 		const openMessage: WorkflowClosedMessage = {
 			type: 'workflowClosed',
 			workflowId,
 		};
 
-		return await collaborationService.handleUserMessage(userId, clientId, openMessage);
+		return await collaborationService.handleUserMessage(userId, openMessage);
 	};
 
-	const sendWriteAccessRequestedMessage = async (
-		workflowId: string,
-		userId: string,
-		clientId = 'test-client-id',
-	) => {
+	const sendWriteAccessRequestedMessage = async (workflowId: string, userId: string) => {
 		const message: WriteAccessRequestedMessage = {
 			type: 'writeAccessRequested',
 			workflowId,
 		};
 
-		return await collaborationService.handleUserMessage(userId, clientId, message);
+		return await collaborationService.handleUserMessage(userId, message);
 	};
 
-	const sendWriteAccessReleaseRequestedMessage = async (
-		workflowId: string,
-		userId: string,
-		clientId = 'test-client-id',
-	) => {
+	const sendWriteAccessReleaseRequestedMessage = async (workflowId: string, userId: string) => {
 		const message: WriteAccessReleaseRequestedMessage = {
 			type: 'writeAccessReleaseRequested',
 			workflowId,
 		};
 
-		return await collaborationService.handleUserMessage(userId, clientId, message);
+		return await collaborationService.handleUserMessage(userId, message);
 	};
 
 	describe('workflow opened message', () => {
@@ -111,8 +95,8 @@ describe('CollaborationService', () => {
 			const sendToUsersSpy = jest.spyOn(pushService, 'sendToUsers');
 
 			// Act
-			await sendWorkflowOpenedMessage(workflow.id, owner.id, 'owner-client-id');
-			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWorkflowOpenedMessage(workflow.id, owner.id);
+			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id);
 
 			// Assert
 			expect(sendToUsersSpy).toHaveBeenNthCalledWith(
@@ -185,12 +169,12 @@ describe('CollaborationService', () => {
 		it('should emit collaboratorsChanged after workflowClosed when there are active users', async () => {
 			// Arrange
 			const sendToUsersSpy = jest.spyOn(pushService, 'sendToUsers');
-			await sendWorkflowOpenedMessage(workflow.id, owner.id, 'owner-client-id');
-			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWorkflowOpenedMessage(workflow.id, owner.id);
+			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id);
 			sendToUsersSpy.mockClear();
 
 			// Act
-			await sendWorkflowClosedMessage(workflow.id, owner.id, 'owner-client-id');
+			await sendWorkflowClosedMessage(workflow.id, owner.id);
 
 			// Assert
 			expect(sendToUsersSpy).toHaveBeenCalledWith(
@@ -243,7 +227,6 @@ describe('CollaborationService', () => {
 					data: {
 						workflowId: workflow.id,
 						userId: owner.id,
-						clientId: 'test-client-id',
 					},
 				},
 				[owner.id],
@@ -253,15 +236,15 @@ describe('CollaborationService', () => {
 		it('should deny write lock if another user holds it', async () => {
 			// Arrange
 			const sendToUsersSpy = jest.spyOn(pushService, 'sendToUsers');
-			await sendWorkflowOpenedMessage(workflow.id, owner.id, 'owner-client-id');
-			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWorkflowOpenedMessage(workflow.id, owner.id);
+			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id);
 
 			// Owner acquires the lock first
-			await sendWriteAccessRequestedMessage(workflow.id, owner.id, 'owner-client-id');
+			await sendWriteAccessRequestedMessage(workflow.id, owner.id);
 			sendToUsersSpy.mockClear();
 
 			// Act - Member tries to acquire the lock
-			await sendWriteAccessRequestedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWriteAccessRequestedMessage(workflow.id, memberWithAccess.id);
 
 			// Assert - No message should be sent (silent rejection)
 			expect(sendToUsersSpy).not.toHaveBeenCalled();
@@ -270,18 +253,18 @@ describe('CollaborationService', () => {
 		it('should allow lock acquisition after release', async () => {
 			// Arrange
 			const sendToUsersSpy = jest.spyOn(pushService, 'sendToUsers');
-			await sendWorkflowOpenedMessage(workflow.id, owner.id, 'owner-client-id');
-			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWorkflowOpenedMessage(workflow.id, owner.id);
+			await sendWorkflowOpenedMessage(workflow.id, memberWithAccess.id);
 
 			// Owner acquires the lock
-			await sendWriteAccessRequestedMessage(workflow.id, owner.id, 'owner-client-id');
+			await sendWriteAccessRequestedMessage(workflow.id, owner.id);
 
 			// Owner releases the lock
-			await sendWriteAccessReleaseRequestedMessage(workflow.id, owner.id, 'owner-client-id');
+			await sendWriteAccessReleaseRequestedMessage(workflow.id, owner.id);
 			sendToUsersSpy.mockClear();
 
 			// Act - Member tries to acquire the lock
-			await sendWriteAccessRequestedMessage(workflow.id, memberWithAccess.id, 'member-client-id');
+			await sendWriteAccessRequestedMessage(workflow.id, memberWithAccess.id);
 
 			// Assert - Member should successfully acquire the lock
 			expect(sendToUsersSpy).toHaveBeenCalledWith(
@@ -290,7 +273,6 @@ describe('CollaborationService', () => {
 					data: {
 						workflowId: workflow.id,
 						userId: memberWithAccess.id,
-						clientId: 'member-client-id',
 					},
 				},
 				[owner.id, memberWithAccess.id],
@@ -316,7 +298,6 @@ describe('CollaborationService', () => {
 					data: {
 						workflowId: workflow.id,
 						userId: owner.id,
-						clientId: 'test-client-id',
 					},
 				},
 				[owner.id],
@@ -347,10 +328,7 @@ describe('CollaborationService', () => {
 			const lockHolder = await collaborationService.getWriteLock(memberWithAccess.id, workflow.id);
 
 			// Assert
-			expect(lockHolder).toEqual({
-				clientId: 'test-client-id',
-				userId: owner.id,
-			});
+			expect(lockHolder).toBe(owner.id);
 		});
 
 		it('should return null for user without read access', async () => {

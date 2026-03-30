@@ -1,21 +1,39 @@
 import { AcceptInvitationRequestDto } from '../accept-invitation-request.dto';
 
 describe('AcceptInvitationRequestDto', () => {
-	const validToken =
-		'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpbnZpdGVySWQiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAiLCJpbnZpdGVlSWQiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAifQ.test';
-
-	const validRequest = {
-		token: validToken,
-		firstName: 'John',
-		lastName: 'Doe',
-		password: 'SecurePassword123',
-	};
+	const validUuid = '123e4567-e89b-12d3-a456-426614174000';
 
 	describe('Valid requests', () => {
 		test.each([
 			{
-				name: 'token-based format with all required fields',
-				request: validRequest,
+				name: 'legacy format with inviterId',
+				request: {
+					inviterId: validUuid,
+					inviteeId: validUuid,
+					firstName: 'John',
+					lastName: 'Doe',
+					password: 'SecurePassword123',
+				},
+			},
+			{
+				name: 'JWT token format',
+				request: {
+					token:
+						'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpbnZpdGVySWQiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAiLCJpbnZpdGVlSWQiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAifQ.test',
+					inviteeId: validUuid,
+					firstName: 'John',
+					lastName: 'Doe',
+					password: 'SecurePassword123',
+				},
+			},
+			{
+				name: 'missing inviterId (could be token-based)',
+				request: {
+					inviteeId: validUuid,
+					firstName: 'John',
+					lastName: 'Doe',
+					password: 'SecurePassword123',
+				},
 			},
 		])('should validate $name', ({ request }) => {
 			const result = AcceptInvitationRequestDto.safeParse(request);
@@ -26,42 +44,56 @@ describe('AcceptInvitationRequestDto', () => {
 	describe('Invalid requests', () => {
 		test.each([
 			{
-				name: 'missing token',
+				name: 'invalid inviterId',
 				request: {
+					inviterId: 'not-a-valid-uuid',
+					inviteeId: validUuid,
 					firstName: 'John',
 					lastName: 'Doe',
 					password: 'SecurePassword123',
 				},
-				expectedErrorPath: ['token'],
+				expectedErrorPath: ['inviterId'],
 			},
 			{
-				name: 'empty token',
+				name: 'invalid inviteeId',
 				request: {
-					...validRequest,
-					token: '',
+					inviterId: validUuid,
+					inviteeId: 'not-a-valid-uuid',
+					firstName: 'John',
+					lastName: 'Doe',
+					password: 'SecurePassword123',
 				},
-				expectedErrorPath: ['token'],
+				expectedErrorPath: ['inviteeId'],
 			},
 			{
 				name: 'missing first name',
 				request: {
-					...validRequest,
+					inviterId: validUuid,
+					inviteeId: validUuid,
 					firstName: '',
+					lastName: 'Doe',
+					password: 'SecurePassword123',
 				},
 				expectedErrorPath: ['firstName'],
 			},
 			{
 				name: 'missing last name',
 				request: {
-					...validRequest,
+					inviterId: validUuid,
+					inviteeId: validUuid,
+					firstName: 'John',
 					lastName: '',
+					password: 'SecurePassword123',
 				},
 				expectedErrorPath: ['lastName'],
 			},
 			{
 				name: 'password too short',
 				request: {
-					...validRequest,
+					inviterId: validUuid,
+					inviteeId: validUuid,
+					firstName: 'John',
+					lastName: 'Doe',
 					password: 'short',
 				},
 				expectedErrorPath: ['password'],
@@ -69,7 +101,10 @@ describe('AcceptInvitationRequestDto', () => {
 			{
 				name: 'password without number',
 				request: {
-					...validRequest,
+					inviterId: validUuid,
+					inviteeId: validUuid,
+					firstName: 'John',
+					lastName: 'Doe',
 					password: 'NoNumberPassword',
 				},
 				expectedErrorPath: ['password'],

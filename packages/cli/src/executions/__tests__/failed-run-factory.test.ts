@@ -1,13 +1,11 @@
 import { mock } from 'jest-mock-extended';
-import type { StorageConfig } from 'n8n-core';
 import { NodeOperationError } from 'n8n-workflow';
 import type { INode, WorkflowExecuteMode } from 'n8n-workflow';
 
 import { FailedRunFactory } from '../failed-run-factory';
 
 describe('FailedRunFactory', () => {
-	const storageConfig = mock<StorageConfig>({ mode: 'database' });
-	const service = new FailedRunFactory(storageConfig);
+	const service = new FailedRunFactory();
 
 	describe('generateFailedExecutionFromError', () => {
 		const mode: WorkflowExecuteMode = 'manual';

@@ -1,3 +1,4 @@
+import type { WorkflowEntity } from '@n8n/db';
 import {
 	generateNanoId,
 	ProjectRepository,
@@ -18,7 +19,7 @@ import { z } from 'zod';
 import { BaseCommand } from '../base-command';
 
 import { UM_FIX_INSTRUCTION } from '@/constants';
-import type { IWorkflowToImport, IWorkflowWithVersionMetadata } from '@/interfaces';
+import type { IWorkflowToImport } from '@/interfaces';
 import { ImportService } from '@/services/import.service';
 
 function assertHasWorkflowsToImport(
@@ -33,30 +34,6 @@ function assertHasWorkflowsToImport(
 			throw new UserError('File does not seem to contain valid workflows.');
 		}
 	}
-}
-
-/**
- * Creates workflow entities from plain objects while preserving versionMetadata metadata.
- */
-function createWorkflowsWithVersionMetadata(
-	workflowRepository: WorkflowRepository,
-	workflows: IWorkflowToImport[],
-): IWorkflowWithVersionMetadata[] {
-	const createdWorkflows = workflowRepository.create(workflows);
-	return createdWorkflows.map((created, index) => ({
-		...created,
-		versionMetadata: workflows[index].versionMetadata,
-	}));
-}
-
-/**
- * Creates a workflow entity from a plain object while preserving versionMetadata metadata.
- */
-function createWorkflowWithVersionMetadata(
-	workflowRepository: WorkflowRepository,
-	workflow: IWorkflowToImport,
-): IWorkflowWithVersionMetadata {
-	return createWorkflowsWithVersionMetadata(workflowRepository, [workflow])[0];
 }
 
 const flagsSchema = z.object({
@@ -206,10 +183,7 @@ export class ImportWorkflowsCommand extends BaseCommand<z.infer<typeof flagsSche
 		return await Container.get(WorkflowRepository).existsBy({ id: workflowId });
 	}
 
-	private async readWorkflows(
-		path: string,
-		separate: boolean,
-	): Promise<IWorkflowWithVersionMetadata[]> {
+	private async readWorkflows(path: string, separate: boolean): Promise<WorkflowEntity[]> {
 		if (process.platform === 'win32') {
 			path = path.replace(/\\/g, '/');
 		}
@@ -223,7 +197,7 @@ export class ImportWorkflowsCommand extends BaseCommand<z.infer<typeof flagsSche
 			const workflowsArray = Array.isArray(workflows) ? workflows : [workflows];
 			assertHasWorkflowsToImport(workflowsArray);
 
-			return createWorkflowsWithVersionMetadata(workflowRepository, workflowsArray);
+			return workflowRepository.create(workflowsArray);
 		}
 
 		const files = await glob('*.json', {
@@ -231,7 +205,7 @@ export class ImportWorkflowsCommand extends BaseCommand<z.infer<typeof flagsSche
 			absolute: true,
 		});
 
-		const workflows: IWorkflowWithVersionMetadata[] = [];
+		const workflows = [];
 
 		for (const file of files) {
 			const workflow = jsonParse<IWorkflowToImport>(fs.readFileSync(file, { encoding: 'utf8' }));
@@ -242,7 +216,7 @@ export class ImportWorkflowsCommand extends BaseCommand<z.infer<typeof flagsSche
 			try {
 				assertHasWorkflowsToImport([workflow]);
 
-				workflows.push(createWorkflowWithVersionMetadata(workflowRepository, workflow));
+				workflows.push(workflowRepository.create(workflow));
 			} catch (error) {
 				this.logger.warn(`Skipping invalid workflow file: ${file}`);
 				continue;

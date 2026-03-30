@@ -1,5 +1,4 @@
 import { SamlAcsDto, SamlPreferences, SamlToggleDto } from '@n8n/api-types';
-import { CREDENTIAL_BLANKING_VALUE } from 'n8n-workflow';
 import { AuthenticatedRequest } from '@n8n/db';
 import { Get, Post, RestController, GlobalScope, Body } from '@n8n/decorators';
 import { Response } from 'express';
@@ -53,7 +52,6 @@ export class SamlController {
 		const prefs = this.samlService.samlPreferences;
 		return {
 			...prefs,
-			signingPrivateKey: prefs.signingPrivateKey ? CREDENTIAL_BLANKING_VALUE : undefined,
 			entityID: getServiceProviderEntityId(),
 			returnUrl: getServiceProviderReturnUrl(),
 		};
@@ -65,12 +63,7 @@ export class SamlController {
 	@Post('/config', { middlewares: [samlLicensedMiddleware] })
 	@GlobalScope('saml:manage')
 	async configPost(_req: AuthenticatedRequest, _res: Response, @Body payload: SamlPreferences) {
-		const result = await this.samlService.setSamlPreferences(payload);
-		if (!result) return;
-		return {
-			...result,
-			signingPrivateKey: result.signingPrivateKey ? CREDENTIAL_BLANKING_VALUE : undefined,
-		};
+		return await this.samlService.setSamlPreferences(payload);
 	}
 
 	/**
@@ -198,30 +191,16 @@ export class SamlController {
 
 	/**
 	 * Test SAML config
-	 * Accepts metadata from the request body so testing works without saving first.
-	 * This endpoint is available if SAML is licensed and the requestor is an instance owner.
+	 * This endpoint is available if SAML is licensed and the requestor is an instance owner
 	 */
-	@Post('/config/test', { middlewares: [samlLicensedMiddleware] })
+	@Get('/config/test', { middlewares: [samlLicensedMiddleware] })
 	@GlobalScope('saml:manage')
-	async configTestPost(_req: AuthenticatedRequest, res: Response, @Body payload: SamlPreferences) {
-		return await this.handleInitSSO(res, getServiceProviderConfigTestReturnUrl(), payload);
+	async configTestGet(_: AuthenticatedRequest, res: Response) {
+		return await this.handleInitSSO(res, getServiceProviderConfigTestReturnUrl());
 	}
 
-	private async handleInitSSO(res: Response, relayState?: string, config?: SamlPreferences) {
-		let metadata: string | undefined;
-		if (config) {
-			metadata = config.metadata;
-			if (!metadata && config.metadataUrl) {
-				metadata =
-					(await this.samlService.fetchMetadataFromUrl(config.metadataUrl, config.ignoreSSL)) ?? '';
-			}
-		}
-
-		const result = await this.samlService.getLoginRequestUrl(
-			relayState,
-			config?.loginBinding,
-			metadata,
-		);
+	private async handleInitSSO(res: Response, relayState?: string) {
+		const result = await this.samlService.getLoginRequestUrl(relayState);
 		if (result?.binding === 'redirect') {
 			return result.context.context;
 		} else if (result?.binding === 'post') {

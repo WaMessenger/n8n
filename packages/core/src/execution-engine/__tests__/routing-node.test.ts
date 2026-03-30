@@ -99,10 +99,7 @@ const getExecuteSingleFunctions = (
 
 describe('RoutingNode', () => {
 	const nodeTypes = NodeTypes();
-	const additionalData = mock<IWorkflowExecuteAdditionalData>({
-		webhookWaitingBaseUrl: 'http://localhost:5678/webhook-waiting',
-		formWaitingBaseUrl: 'http://localhost:5678/form-waiting',
-	});
+	const additionalData = mock<IWorkflowExecuteAdditionalData>();
 
 	describe('getRequestOptionsFromParameters', () => {
 		const tests: Array<{

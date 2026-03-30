@@ -43,9 +43,9 @@ const handleClick = () => {
 		</div>
 		<div :class="[$style.actions, 'mt-m']">
 			<N8nButton
-				variant="subtle"
 				:label="i18n.baseText('experiments.resourceCenter.templateCard.useNow')"
-				size="xsmall"
+				type="secondary"
+				size="mini"
 				@click.stop="handleClick"
 			/>
 		</div>

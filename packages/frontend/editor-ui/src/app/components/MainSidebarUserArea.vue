@@ -91,13 +91,7 @@ const onUserActionToggle = (action: string) => {
 						data-test-id="user-menu"
 						:class="{ [$style.userActions]: true, [$style.expanded]: fullyExpanded }"
 					>
-						<N8nIconButton
-							variant="ghost"
-							iconOnly
-							icon="ellipsis"
-							square
-							:aria-label="i18n.baseText('mainSidebar.userMenu')"
-						/>
+						<N8nIconButton icon="ellipsis" text square type="tertiary" />
 					</div>
 				</div>
 			</template>

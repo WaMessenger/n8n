@@ -8,12 +8,12 @@ import N8nIconButton from '../../N8nIconButton';
 import N8nInput from '../../N8nInput';
 
 interface Props {
-	minimal?: boolean;
+	style?: 'regular' | 'minimal';
 	showFeedback?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-	minimal: false,
+	style: 'regular',
 	showFeedback: true,
 });
 
@@ -63,14 +63,11 @@ function onCancelFeedback() {
 </script>
 
 <template>
-	<div
-		:class="[$style.rating, { [$style.minimal]: minimal }]"
-		:data-feedback-expanded="showFeedbackArea || undefined"
-	>
+	<div :class="[$style.rating, $style[style]]">
 		<div v-if="showRatingButtons" :class="$style.buttons">
-			<template v-if="!minimal">
+			<template v-if="style === 'regular'">
 				<N8nButton
-					variant="subtle"
+					type="secondary"
 					size="small"
 					:label="t('assistantChat.builder.thumbsUp')"
 					data-test-id="message-thumbs-up-button"
@@ -78,7 +75,7 @@ function onCancelFeedback() {
 					@click="onRateButton('up')"
 				/>
 				<N8nButton
-					variant="subtle"
+					type="secondary"
 					size="small"
 					data-test-id="message-thumbs-down-button"
 					:label="t('assistantChat.builder.thumbsDown')"
@@ -88,8 +85,9 @@ function onCancelFeedback() {
 			</template>
 			<template v-else>
 				<N8nIconButton
-					variant="ghost"
+					type="tertiary"
 					size="small"
+					text
 					icon="thumbs-up"
 					icon-size="large"
 					:class="$style.ratingButton"
@@ -97,8 +95,9 @@ function onCancelFeedback() {
 					@click="onRateButton('up')"
 				/>
 				<N8nIconButton
-					variant="ghost"
+					type="tertiary"
 					size="small"
+					text
 					icon="thumbs-down"
 					icon-size="large"
 					:class="$style.ratingButton"
@@ -121,13 +120,13 @@ function onCancelFeedback() {
 			/>
 			<div :class="$style.feedbackActions">
 				<N8nButton
-					variant="subtle"
+					type="secondary"
 					size="small"
 					:label="t('generic.cancel')"
 					@click="onCancelFeedback"
 				/>
 				<N8nButton
-					variant="solid"
+					type="primary"
 					size="small"
 					data-test-id="message-submit-feedback-button"
 					:label="t('assistantChat.builder.feedbackSubmit')"
@@ -148,7 +147,6 @@ function onCancelFeedback() {
 	flex-direction: column;
 	gap: var(--spacing--2xs);
 	margin-top: var(--spacing--2xs);
-	width: 100%;
 }
 
 .buttons {
@@ -163,7 +161,7 @@ function onCancelFeedback() {
 }
 
 .feedbackInput {
-	:global(textarea) {
+	:global(.el-textarea__inner) {
 		resize: none;
 		font-family: var(--font-family);
 		font-size: var(--font-size--sm);
@@ -188,16 +186,10 @@ function onCancelFeedback() {
 
 /* Minimal style specific */
 .minimal {
-	margin-top: 0;
-	gap: 0;
+	margin-top: var(--spacing--5xs);
 
 	.buttons {
 		gap: var(--spacing--5xs);
-		border: var(--border);
-		border-radius: var(--radius--lg);
-		padding: var(--spacing--4xs);
-		background-color: var(--color--background--light-2);
-		width: fit-content;
 	}
 
 	.ratingButton {
@@ -211,7 +203,7 @@ function onCancelFeedback() {
 	}
 
 	.feedbackInput {
-		:global(textarea) {
+		:global(.el-textarea__inner) {
 			font-size: var(--font-size--2xs);
 
 			&::placeholder {

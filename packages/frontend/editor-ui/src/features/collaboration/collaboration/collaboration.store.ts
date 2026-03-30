@@ -9,7 +9,6 @@ import { TIME } from '@/app/constants';
 import { STORES } from '@n8n/stores';
 import { useBeforeUnload } from '@/app/composables/useBeforeUnload';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { usePushConnectionStore } from '@/app/stores/pushConnection.store';
 import { useRootStore } from '@n8n/stores/useRootStore';
 import { useUIStore } from '@/app/stores/ui.store';
@@ -30,7 +29,6 @@ const INACTIVITY_TIMEOUT_THRESHOLD = 20 * TIME.SECOND;
 export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	const pushStore = usePushConnectionStore();
 	const workflowsStore = useWorkflowsStore();
-	const workflowsListStore = useWorkflowsListStore();
 	const usersStore = useUsersStore();
 	const uiStore = useUIStore();
 	const rootStore = useRootStore();
@@ -44,7 +42,7 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	const collaborators = ref<Collaborator[]>([]);
 
 	// Write-lock state for single-write mode
-	const currentWriterLock = ref<{ userId: string; clientId: string } | null>(null);
+	const currentWriterId = ref<string | null>(null);
 	const lastActivityTime = ref<number>(Date.now());
 	const activityCheckInterval = ref<number | null>(null);
 
@@ -54,35 +52,28 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 
 	const pushStoreEventListenerRemovalFn = ref<(() => void) | null>(null);
 
-	// Track the workflowId we're currently collaborating on
-	// This is needed because workflowsStore.workflowId may change before terminate() is called
-	const collaboratingWorkflowId = ref<string | null>(null);
-
 	// Callback for refreshing the canvas after workflow updates
 	let refreshCanvasCallback: ((workflow: IWorkflowDb) => void) | null = null;
 
 	// Computed properties for write-lock state
-	const isCurrentTabWriter = computed(() => {
-		return currentWriterLock.value?.clientId === rootStore.pushRef;
-	});
-
 	const isCurrentUserWriter = computed(() => {
-		return currentWriterLock.value?.userId === usersStore.currentUserId;
+		return currentWriterId.value === usersStore.currentUserId;
 	});
 
 	const currentWriter = computed(() => {
-		return collaborators.value.find((c) => c.user.id === currentWriterLock.value?.userId) ?? null;
+		if (!currentWriterId.value) return null;
+		return collaborators.value.find((c) => c.user.id === currentWriterId.value);
 	});
 
 	const isAnyoneWriting = computed(() => {
-		return currentWriterLock.value !== null;
+		return currentWriterId.value !== null;
 	});
 
 	const shouldBeReadOnly = computed(() => {
-		return isAnyoneWriting.value && !isCurrentTabWriter.value;
+		return isAnyoneWriting.value && !isCurrentUserWriter.value;
 	});
 
-	async function fetchWriteLockState(): Promise<{ clientId: string; userId: string } | null> {
+	async function fetchWriteLockState(): Promise<string | null> {
 		try {
 			const { workflowId } = workflowsStore;
 			if (!workflowsStore.isWorkflowSaved[workflowId]) {
@@ -93,20 +84,20 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 				rootStore.restApiContext,
 				workflowId,
 			);
-			return response;
+			return response.userId;
 		} catch {
 			return null;
 		}
 	}
 
 	function notifyWorkflowOpened() {
-		if (!collaboratingWorkflowId.value) return;
-		pushStore.send({ type: 'workflowOpened', workflowId: collaboratingWorkflowId.value });
+		if (!workflowsStore.isWorkflowSaved[workflowsStore.workflowId]) return;
+		pushStore.send({ type: 'workflowOpened', workflowId: workflowsStore.workflowId });
 	}
 
 	function notifyWorkflowClosed() {
-		if (!collaboratingWorkflowId.value) return;
-		pushStore.send({ type: 'workflowClosed', workflowId: collaboratingWorkflowId.value });
+		if (!workflowsStore.isWorkflowSaved[workflowsStore.workflowId]) return;
+		pushStore.send({ type: 'workflowClosed', workflowId: workflowsStore.workflowId });
 
 		collaborators.value = collaborators.value.filter(
 			({ user }) => user.id !== usersStore.currentUserId,
@@ -133,14 +124,14 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	};
 
 	const sendWriteLockHeartbeat = () => {
-		if (!isCurrentTabWriter.value || !collaboratingWorkflowId.value) {
+		if (!isCurrentUserWriter.value) {
 			stopWriteLockHeartbeat();
 			return;
 		}
 
 		pushStore.send({
 			type: 'writeAccessHeartbeat',
-			workflowId: collaboratingWorkflowId.value,
+			workflowId: workflowsStore.workflowId,
 		});
 	};
 
@@ -169,11 +160,11 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 			return;
 		}
 
-		const writeLock = await fetchWriteLockState();
+		const writeLockUserId = await fetchWriteLockState();
 
 		// If lock is gone on backend but still exists in frontend, clear it
-		if (!writeLock && currentWriterLock.value) {
-			currentWriterLock.value = null;
+		if (!writeLockUserId && currentWriterId.value) {
+			currentWriterId.value = null;
 			stopLockStatePolling();
 		}
 	};
@@ -197,36 +188,14 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	}
 
 	function requestWriteAccess() {
-		if (isCurrentTabWriter.value) {
+		if (isCurrentUserWriter.value) {
 			return true;
 		}
 
-		if (!collaboratingWorkflowId.value) {
-			return false;
-		}
-
 		try {
 			pushStore.send({
 				type: 'writeAccessRequested',
-				workflowId: collaboratingWorkflowId.value,
-			});
-		} catch {
-			return false;
-		}
-
-		return true;
-	}
-
-	function requestWriteAccessForce() {
-		if (!collaboratingWorkflowId.value) {
-			return false;
-		}
-
-		try {
-			pushStore.send({
-				type: 'writeAccessRequested',
-				workflowId: collaboratingWorkflowId.value,
-				force: true,
+				workflowId: workflowsStore.workflowId,
 			});
 		} catch {
 			return false;
@@ -236,17 +205,13 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	}
 
 	function releaseWriteAccess() {
-		currentWriterLock.value = null;
+		currentWriterId.value = null;
 		stopWriteLockHeartbeat();
-
-		if (!collaboratingWorkflowId.value) {
-			return true;
-		}
 
 		try {
 			pushStore.send({
 				type: 'writeAccessReleaseRequested',
-				workflowId: collaboratingWorkflowId.value,
+				workflowId: workflowsStore.workflowId,
 			});
 			return true;
 		} catch {
@@ -255,7 +220,7 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	}
 
 	function checkInactivity() {
-		if (!isCurrentTabWriter.value) return;
+		if (!isCurrentUserWriter.value) return;
 
 		// Don't release write lock while AI Builder is streaming
 		if (builderStore.streaming) {
@@ -286,34 +251,31 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 	}
 
 	async function handleWorkflowUpdate() {
-		if (isCurrentTabWriter.value || !collaboratingWorkflowId.value) {
+		if (isCurrentUserWriter.value) {
 			return;
 		}
 
 		try {
 			// Fetch the latest workflow data
-			const updatedWorkflow = await workflowsListStore.fetchWorkflow(collaboratingWorkflowId.value);
+			const updatedWorkflow = await workflowsStore.fetchWorkflow(workflowsStore.workflowId);
 
 			// Refresh the canvas with the new workflow data
 			if (refreshCanvasCallback) {
 				refreshCanvasCallback(updatedWorkflow);
 			}
 			return true;
-		} catch (error) {
-			console.error('[Collaboration] Error in handleWorkflowUpdate:', error);
+		} catch {
 			return false;
 		}
 	}
 
 	function handleWriteLockHolderLeft() {
-		if (!currentWriterLock.value) return;
+		if (!currentWriterId.value) return;
 
-		const writerStillPresent = collaborators.value.some(
-			(c) => c.user.id === currentWriterLock.value?.userId,
-		);
+		const writerStillPresent = collaborators.value.some((c) => c.user.id === currentWriterId.value);
 
 		if (!writerStillPresent) {
-			currentWriterLock.value = null;
+			currentWriterId.value = null;
 		}
 	}
 
@@ -322,16 +284,13 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 			return;
 		}
 
-		// Store the workflowId we're collaborating on
-		collaboratingWorkflowId.value = workflowsStore.workflowId;
-
 		// Fetch current write-lock state from backend to restore state after page refresh
-		const writeLock = await fetchWriteLockState();
-		if (writeLock) {
-			currentWriterLock.value = writeLock;
+		const writeLockUserId = await fetchWriteLockState();
+		if (writeLockUserId) {
+			currentWriterId.value = writeLockUserId;
 
-			// If current tab holds the lock, restart the heartbeat
-			if (isCurrentTabWriter.value) {
+			// If current user holds the lock, restart the heartbeat
+			if (isCurrentUserWriter.value) {
 				startWriteLockHeartbeat();
 			} else {
 				// If someone else has the lock, start polling
@@ -342,7 +301,7 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 		pushStoreEventListenerRemovalFn.value = pushStore.addEventListener((event) => {
 			if (
 				event.type === 'collaboratorsChanged' &&
-				event.data.workflowId === collaboratingWorkflowId.value
+				event.data.workflowId === workflowsStore.workflowId
 			) {
 				collaborators.value = event.data.collaborators;
 				handleWriteLockHolderLeft();
@@ -351,15 +310,12 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 
 			if (
 				event.type === 'writeAccessAcquired' &&
-				event.data.workflowId === collaboratingWorkflowId.value
+				event.data.workflowId === workflowsStore.workflowId
 			) {
-				currentWriterLock.value = {
-					clientId: event.data.clientId,
-					userId: event.data.userId,
-				};
+				currentWriterId.value = event.data.userId;
 
-				// Start heartbeat and record activity if current tab acquired the lock
-				if (isCurrentTabWriter.value) {
+				// Start heartbeat and record activity if current user acquired the lock
+				if (isCurrentUserWriter.value) {
 					recordActivity();
 					startWriteLockHeartbeat();
 					stopLockStatePolling();
@@ -372,18 +328,15 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 
 			if (
 				event.type === 'writeAccessReleased' &&
-				event.data.workflowId === collaboratingWorkflowId.value
+				event.data.workflowId === workflowsStore.workflowId
 			) {
-				currentWriterLock.value = null;
+				currentWriterId.value = null;
 				stopWriteLockHeartbeat();
 				stopLockStatePolling();
 				return;
 			}
 
-			if (
-				event.type === 'workflowUpdated' &&
-				event.data.workflowId === collaboratingWorkflowId.value
-			) {
+			if (event.type === 'workflowUpdated' && event.data.workflowId === workflowsStore.workflowId) {
 				void handleWorkflowUpdate();
 				return;
 			}
@@ -405,7 +358,7 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 		stopWriteLockHeartbeat();
 		stopLockStatePolling();
 		stopInactivityCheck();
-		if (isCurrentTabWriter.value) {
+		if (isCurrentUserWriter.value) {
 			releaseWriteAccess();
 		}
 		pushStore.clearQueue();
@@ -413,20 +366,15 @@ export const useCollaborationStore = defineStore(STORES.COLLABORATION, () => {
 		if (unloadTimeout.value) {
 			clearTimeout(unloadTimeout.value);
 		}
-		collaboratingWorkflowId.value = null;
-		currentWriterLock.value = null;
-		collaborators.value = [];
 	}
 
 	return {
 		collaborators,
 		currentWriter,
-		isCurrentTabWriter,
 		isCurrentUserWriter,
 		isAnyoneWriting,
 		shouldBeReadOnly,
 		requestWriteAccess,
-		requestWriteAccessForce,
 		releaseWriteAccess,
 		recordActivity,
 		initialize,

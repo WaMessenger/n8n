@@ -244,9 +244,9 @@ describe('useSourceControlStore', () => {
 			const mockPullWorkfolder = vi.mocked(vcApi.pullWorkfolder);
 			mockPullWorkfolder.mockResolvedValue(mockResult);
 
-			const result = await sourceControlStore.pullWorkfolder(force, 'none');
+			const result = await sourceControlStore.pullWorkfolder(force);
 
-			expect(mockPullWorkfolder).toHaveBeenCalledWith({}, { force, autoPublish: 'none' });
+			expect(mockPullWorkfolder).toHaveBeenCalledWith({}, { force });
 			expect(result).toEqual(mockResult);
 		});
 	});
@@ -272,7 +272,7 @@ describe('useSourceControlStore', () => {
 
 			const result = await sourceControlStore.getAggregatedStatus();
 
-			expect(mockGetAggregatedStatus).toHaveBeenCalledWith({}, undefined);
+			expect(mockGetAggregatedStatus).toHaveBeenCalledWith({});
 			expect(result).toEqual(mockStatus);
 		});
 	});

@@ -12,7 +12,7 @@ import {
 	N8nOutputFixingParser,
 	type N8nStructuredOutputParser,
 } from '@utils/output_parsers/N8nOutputParser';
-import { getConnectionHintNoticeField } from '@n8n/ai-utilities';
+import { getConnectionHintNoticeField } from '@utils/sharedFields';
 
 import { NAIVE_FIX_PROMPT } from './prompt';
 
@@ -60,12 +60,6 @@ export class OutputParserAutofixing implements INodeType {
 
 		outputs: [NodeConnectionTypes.AiOutputParser],
 		outputNames: ['Output Parser'],
-		builderHint: {
-			inputs: {
-				ai_languageModel: { required: true },
-				ai_outputParser: { required: true },
-			},
-		},
 		properties: [
 			{
 				displayName:

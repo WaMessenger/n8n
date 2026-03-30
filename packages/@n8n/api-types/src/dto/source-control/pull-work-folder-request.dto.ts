@@ -1,11 +1,6 @@
 import { z } from 'zod';
-
-import { Z } from '../../zod-class';
-
-const AutoPublishModeSchema = z.enum(['none', 'all', 'published']);
-export const AUTO_PUBLISH_MODE = AutoPublishModeSchema.Values;
+import { Z } from 'zod-class';
 
 export class PullWorkFolderRequestDto extends Z.class({
 	force: z.boolean().optional(),
-	autoPublish: AutoPublishModeSchema.optional().default('none'),
 }) {}

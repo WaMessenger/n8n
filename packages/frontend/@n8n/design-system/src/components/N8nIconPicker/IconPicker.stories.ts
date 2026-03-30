@@ -5,7 +5,7 @@ import N8nIconPicker from './IconPicker.vue';
 import { type IconOrEmoji } from './types';
 
 export default {
-	title: 'Core/Icon Picker',
+	title: 'Atoms/Icon Picker',
 	component: N8nIconPicker,
 	argTypes: {
 		buttonTooltip: {
@@ -14,12 +14,6 @@ export default {
 		buttonSize: {
 			type: 'select',
 			options: ['small', 'large'],
-		},
-	},
-
-	parameters: {
-		docs: {
-			description: { component: 'A searchable selector for browsing and choosing icons.' },
 		},
 	},
 };

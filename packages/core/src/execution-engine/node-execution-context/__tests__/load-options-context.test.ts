@@ -1,5 +1,6 @@
 import { mock } from 'jest-mock-extended';
 import type {
+	Expression,
 	ICredentialDataDecryptedObject,
 	ICredentialsHelper,
 	INode,
@@ -7,7 +8,6 @@ import type {
 	INodeTypes,
 	IWorkflowExecuteAdditionalData,
 	Workflow,
-	WorkflowExpression,
 } from 'n8n-workflow';
 
 import { LoadOptionsContext } from '../load-options-context';
@@ -31,7 +31,7 @@ describe('LoadOptionsContext', () => {
 		},
 	});
 	const nodeTypes = mock<INodeTypes>();
-	const expression = mock<WorkflowExpression>();
+	const expression = mock<Expression>();
 	const workflow = mock<Workflow>({ expression, nodeTypes });
 	const node = mock<INode>({
 		credentials: {

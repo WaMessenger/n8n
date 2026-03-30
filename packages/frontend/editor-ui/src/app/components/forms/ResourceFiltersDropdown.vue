@@ -1,22 +1,14 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, watch, onBeforeMount } from 'vue';
 import { EnterpriseEditionFeature } from '@/app/constants';
 import EnterpriseEdition from '@/app/components/EnterpriseEdition.ee.vue';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import type { ProjectSharingData } from '@/features/collaboration/projects/projects.types';
 import ProjectSharing from '@/features/collaboration/projects/components/ProjectSharing.vue';
-import { useAvailableProjectSearch } from '@/features/collaboration/projects/projects.utils';
 import type { BaseFilters } from '@/Interface';
 import { useI18n } from '@n8n/i18n';
 
-import {
-	N8nBadge,
-	N8nButton,
-	N8nInputLabel,
-	N8nLink,
-	N8nPopover,
-	N8nTooltip,
-} from '@n8n/design-system';
+import { N8nBadge, N8nButton, N8nInputLabel, N8nLink, N8nPopover } from '@n8n/design-system';
 type IResourceFiltersType = Record<string, boolean | string | string[]>;
 
 const props = withDefaults(
@@ -45,8 +37,6 @@ const projectsStore = useProjectsStore();
 
 const i18n = useI18n();
 
-const searchFn = useAvailableProjectSearch();
-
 const selectedProject = computed<ProjectSharingData | null>({
 	get: () => {
 		return (
@@ -55,9 +45,7 @@ const selectedProject = computed<ProjectSharingData | null>({
 			) ?? null
 		);
 	},
-	set: (value) => {
-		setKeyValue('homeProject', value?.id ?? '');
-	},
+	set: (value) => setKeyValue('homeProject', value?.id ?? ''),
 });
 
 const filtersLength = computed(() => {
@@ -112,48 +100,41 @@ const resetFilters = () => {
 	selectedProject.value = null;
 };
 
-const shouldBeIconButton = computed(() => {
-	return !hasFilters.value;
-});
-
 watch(filtersLength, (value) => {
 	emit('update:filtersLength', value);
+});
+
+onBeforeMount(async () => {
+	await projectsStore.getAvailableProjects();
 });
 </script>
 
 <template>
-	<N8nPopover width="304px" :content-class="$style['popover-content']" align="end">
+	<N8nPopover width="304px" :content-class="$style['popover-content']">
 		<template #trigger>
-			<span :class="$style['trigger-wrapper']">
-				<N8nTooltip>
-					<template #content> Filters </template>
-					<N8nButton
-						variant="outline"
-						icon="funnel"
-						size="medium"
-						:iconOnly="shouldBeIconButton"
-						:active="hasFilters"
-						:aria-label="i18n.baseText('forms.resourceFiltersDropdown.filters')"
-						:class="{
-							[$style['filter-button']]: true,
-							[$style['no-label']]: justIcon && filtersLength === 0,
-						}"
-						data-test-id="resources-list-filters-trigger"
-					>
-						<N8nBadge
-							v-if="filtersLength > 0"
-							:class="$style['filter-button-count']"
-							data-test-id="resources-list-filters-count"
-							theme="primary"
-						>
-							{{ filtersLength }}
-						</N8nBadge>
-						<span v-if="!justIcon" :class="$style['filter-button-text']">
-							{{ i18n.baseText('forms.resourceFiltersDropdown.filters') }}
-						</span>
-					</N8nButton>
-				</N8nTooltip>
-			</span>
+			<N8nButton
+				icon="funnel"
+				type="tertiary"
+				size="small"
+				:active="hasFilters"
+				:class="{
+					[$style['filter-button']]: true,
+					[$style['no-label']]: justIcon && filtersLength === 0,
+				}"
+				data-test-id="resources-list-filters-trigger"
+			>
+				<N8nBadge
+					v-if="filtersLength > 0"
+					:class="$style['filter-button-count']"
+					data-test-id="resources-list-filters-count"
+					theme="primary"
+				>
+					{{ filtersLength }}
+				</N8nBadge>
+				<span v-if="!justIcon" :class="$style['filter-button-text']">
+					{{ i18n.baseText('forms.resourceFiltersDropdown.filters') }}
+				</span>
+			</N8nButton>
 		</template>
 		<template #content>
 			<div :class="$style['filters-dropdown']" data-test-id="resources-list-filters-dropdown">
@@ -171,7 +152,7 @@ watch(filtersLength, (value) => {
 					/>
 					<ProjectSharing
 						v-model="selectedProject"
-						:search-fn="searchFn"
+						:projects="projectsStore.availableProjects"
 						:placeholder="i18n.baseText('forms.resourceFiltersDropdown.owner.placeholder')"
 						:empty-options-text="i18n.baseText('projects.sharing.noMatchingProjects')"
 						@update:model-value="setKeyValue('homeProject', ($event as ProjectSharingData).id)"
@@ -189,9 +170,22 @@ watch(filtersLength, (value) => {
 
 <style lang="scss" module>
 .filter-button {
-	.filter-button-count > span {
-		font-size: var(--font-size--3xs);
-		font-weight: var(--font-weight--semibold);
+	height: 30px;
+	align-items: center;
+
+	&.no-label {
+		width: 30px;
+		span + span {
+			margin: 0;
+		}
+	}
+
+	.filter-button-count {
+		margin-right: var(--spacing--4xs);
+
+		@include mixins.breakpoint('xs-only') {
+			margin-right: 0;
+		}
 	}
 
 	@media screen and (max-width: 480px) {
@@ -206,6 +200,10 @@ watch(filtersLength, (value) => {
 	}
 }
 
+.filters-dropdown {
+	width: 280px;
+}
+
 .filters-dropdown-footer {
 	display: flex;
 	justify-content: space-between;
@@ -214,13 +212,5 @@ watch(filtersLength, (value) => {
 
 .popover-content {
 	padding: var(--spacing--sm);
-}
-
-.trigger-wrapper {
-	display: inline-flex;
-
-	&[data-state='open'] button {
-		background-color: var(--button--color--background-active);
-	}
 }
 </style>

@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { Container } from '@n8n/di';
+import type { UpdateQueryBuilder } from '@n8n/typeorm';
 import { In, LessThan, And, Not } from '@n8n/typeorm';
+import { mock } from 'jest-mock-extended';
 
 import type { IExecutionResponse } from 'entities/types-db';
 
@@ -408,45 +410,66 @@ describe('ExecutionRepository', () => {
 	});
 
 	describe('setRunning', () => {
+		let updateQueryBuilder: jest.Mocked<UpdateQueryBuilder<ExecutionEntity>>;
+
 		beforeEach(() => {
+			// Mock query builder for update
+			updateQueryBuilder = mock<UpdateQueryBuilder<ExecutionEntity>>();
+			updateQueryBuilder.update.mockReturnThis();
+			updateQueryBuilder.set.mockReturnThis();
+			updateQueryBuilder.setParameter.mockReturnThis();
+			updateQueryBuilder.where.mockReturnThis();
+			updateQueryBuilder.execute.mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			entityManager.createQueryBuilder.mockReturnValue(
+				updateQueryBuilder as unknown as ReturnType<typeof entityManager.createQueryBuilder>,
+			);
+
+			// Mock transaction to pass through to the fn
 			entityManager.transaction.mockImplementation(async (fn: unknown) => {
 				return await (fn as (em: typeof entityManager) => Promise<unknown>)(entityManager);
 			});
 		});
 
-		test('should set startedAt when not already set', async () => {
+		test('should update first then fetch startedAt', async () => {
 			const executionId = '123';
+			const returnedStartedAt = new Date();
 
-			entityManager.findOneBy.mockResolvedValueOnce({ startedAt: null });
+			entityManager.findOneOrFail.mockResolvedValueOnce({ startedAt: returnedStartedAt });
 
 			const result = await executionRepository.setRunning(executionId);
 
+			// Should run in a transaction
 			expect(entityManager.transaction).toHaveBeenCalled();
-			expect(entityManager.findOneBy).toHaveBeenCalledWith(ExecutionEntity, {
-				id: executionId,
+
+			// Should update with COALESCE to preserve existing startedAt
+			expect(updateQueryBuilder.update).toHaveBeenCalledWith(ExecutionEntity);
+			expect(updateQueryBuilder.set).toHaveBeenCalledWith({
+				status: 'running',
+				startedAt: expect.any(Function),
 			});
-			expect(entityManager.update).toHaveBeenCalledWith(
-				ExecutionEntity,
-				{ id: executionId },
-				{ status: 'running', startedAt: expect.any(Date) },
-			);
-			expect(result).toBeInstanceOf(Date);
+			expect(updateQueryBuilder.setParameter).toHaveBeenCalledWith('startedAt', expect.any(String));
+			expect(updateQueryBuilder.where).toHaveBeenCalledWith('id = :id', { id: executionId });
+			expect(updateQueryBuilder.execute).toHaveBeenCalled();
+
+			// Should fetch only startedAt after update
+			expect(entityManager.findOneOrFail).toHaveBeenCalledWith(ExecutionEntity, {
+				select: ['startedAt'],
+				where: { id: executionId },
+			});
+
+			expect(result).toBe(returnedStartedAt);
 		});
 
-		test('should preserve existing startedAt for resumed executions', async () => {
+		test('should return existing startedAt for resumed executions', async () => {
 			const executionId = '456';
 			const existingStartedAt = new Date('2025-12-02T09:04:47.150Z');
 
-			entityManager.findOneBy.mockResolvedValueOnce({ startedAt: existingStartedAt });
+			entityManager.findOneOrFail.mockResolvedValueOnce({ startedAt: existingStartedAt });
 
 			const result = await executionRepository.setRunning(executionId);
 
 			expect(entityManager.transaction).toHaveBeenCalled();
-			expect(entityManager.update).toHaveBeenCalledWith(
-				ExecutionEntity,
-				{ id: executionId },
-				{ status: 'running', startedAt: existingStartedAt },
-			);
 			expect(result).toBe(existingStartedAt);
 		});
 	});

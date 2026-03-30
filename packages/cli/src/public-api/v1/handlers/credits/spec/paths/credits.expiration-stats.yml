@@ -1,0 +1,29 @@
+get:
+  x-eov-operation-id: getExpirationStats
+  x-eov-operation-handler: v1/handlers/credits/credits.handler
+  tags:
+    - Plans
+  summary: Get credit expiration statistics
+  description: Get statistics about expired and over-limit credit allocations
+  responses:
+    '200':
+      description: Expiration statistics retrieved successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              totalActivePlans:
+                type: number
+                description: Total number of active credit allocations
+              expiredButActive:
+                type: number
+                description: Number of expired credit allocations that are still active (should be 0)
+              overLimitButActive:
+                type: number
+                description: Number of over-limit credit allocations that are still active (should be 0)
+              needsAttention:
+                type: number
+                description: Total credit allocations that need attention (expired + over-limit)
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'

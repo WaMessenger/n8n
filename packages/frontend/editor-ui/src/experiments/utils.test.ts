@@ -23,8 +23,9 @@ vi.mock('@/app/stores/cloudPlan.store', () => ({
 	})),
 }));
 
-vi.mock('@/app/stores/workflowsList.store', () => ({
-	useWorkflowsListStore: vi.fn(() => ({
+vi.mock('@/app/stores/workflows.store', () => ({
+	useWorkflowsStore: vi.fn(() => ({
+		userIsTrialing: isTrialing,
 		activeWorkflows: [1, 2, 3],
 	})),
 }));

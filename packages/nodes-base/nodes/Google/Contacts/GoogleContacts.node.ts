@@ -28,7 +28,6 @@ export class GoogleContacts implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description: 'Consume Google Contacts API',
-		schemaPath: 'Google/Contacts',
 		defaults: {
 			name: 'Google Contacts',
 		},

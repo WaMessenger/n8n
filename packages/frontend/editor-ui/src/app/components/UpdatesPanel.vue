@@ -53,7 +53,8 @@ const i18n = useI18n();
 
 				<N8nButton
 					v-if="versionsStore.infoUrl"
-					variant="ghost"
+					:text="true"
+					type="primary"
 					size="large"
 					:class="$style['link']"
 					:bold="true"

@@ -666,7 +666,7 @@ onMounted(async () => {
 					@submit="onSubmit"
 				/>
 			</div>
-			<div :class="$style.buttonContainer">
+			<div>
 				<N8nButton
 					v-if="loginEnabled"
 					:label="
@@ -732,10 +732,10 @@ onMounted(async () => {
 					</template>
 				</ElTable>
 			</div>
-			<div :class="['pb-3xl', $style.buttonContainer]">
+			<div class="pb-3xl">
 				<N8nButton
-					variant="subtle"
 					:label="i18n.baseText('settings.ldap.dryRun')"
+					type="secondary"
 					size="large"
 					class="mr-s"
 					:disabled="hasAnyChanges || !readyToSubmit"
@@ -804,11 +804,5 @@ onMounted(async () => {
 	& > div {
 		margin-bottom: var(--spacing--xl);
 	}
-}
-
-.buttonContainer {
-	display: flex;
-	align-items: center;
-	justify-content: start;
 }
 </style>

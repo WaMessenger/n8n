@@ -93,9 +93,9 @@ export function getAdditionalOptions({
 		baseOptions.options?.push({
 			displayName: 'Thinking Budget',
 			name: 'thinkingBudget',
-			default: -1,
+			default: undefined,
 			description:
-				'Controls reasoning tokens for thinking models. Set to 0 to disable automatic thinking. Set to -1 for dynamic thinking (default).',
+				'Controls reasoning tokens for thinking models. Set to 0 to disable automatic thinking. Set to -1 for dynamic thinking. Leave empty for auto mode.',
 			type: 'number',
 			typeOptions: {
 				minValue: -1,

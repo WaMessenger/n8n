@@ -99,11 +99,12 @@ const onTagsEditEsc = () => {
 			/>
 			<div v-else-if="tagIds.length === 0">
 				<N8nButton
-					variant="ghost"
 					:class="[$style.addTagButton, 'clickable']"
 					:label="locale.baseText('executionAnnotationView.addTag')"
-					size="xsmall"
+					type="secondary"
+					size="mini"
 					:outline="false"
+					:text="true"
 					data-test-id="new-tag-link"
 					icon="plus"
 					@click="onTagsEditEnable"
@@ -126,10 +127,11 @@ const onTagsEditEsc = () => {
 				</span>
 				<span :class="$style.addTagWrapper">
 					<N8nButton
-						variant="ghost"
 						:class="[$style.addTagButton, $style.addTagButtonIconOnly, 'clickable']"
-						size="xsmall"
+						type="secondary"
+						size="mini"
 						:outline="false"
+						:text="true"
 						data-test-id="new-tag-link"
 						icon="plus"
 						@click="onTagsEditEnable"

@@ -18,60 +18,17 @@ import {
 } from 'n8n-workflow';
 
 import { CredentialsService } from '@/credentials/credentials.service';
-import {
-	validateAccessToReferencedSecretProviders,
-	validateExternalSecretsPermissions,
-} from '@/credentials/validation';
+import { validateExternalSecretsPermissions } from '@/credentials/validation';
 import { EventService } from '@/events/event.service';
 import { ExternalHooks } from '@/external-hooks';
 import type { CredentialRequest } from '@/requests';
 
 import type { IDependency, IJsonSchema } from '../../../types';
-import { SecretsProviderAccessCheckService } from '@/modules/external-secrets.ee/secret-provider-access-check.service.ee';
-import { ExternalSecretsConfig } from '@/modules/external-secrets.ee/external-secrets.config';
 
 export class CredentialsIsNotUpdatableError extends BaseError {}
 
-/**
- * Shared entry for credential list: project id/name plus sharing role and timestamps.
- * Derived from credential.shared (SharedCredentials + Project), limited to these fields.
- */
-export type CredentialListSharedItem = {
-	id: string;
-	name: string;
-	role: string;
-	createdAt: Date;
-	updatedAt: Date;
-};
-
-/**
- * Build the shared array for a credential list item from credential.shared.
- * Each entry has id, name from the project and role, createdAt, updatedAt from the shared relation.
- */
-export function buildSharedForCredential(
-	credential: CredentialsEntity,
-): CredentialListSharedItem[] {
-	const shared = credential.shared;
-	return shared
-		.filter((sh) => typeof sh.project?.id === 'string')
-		.map((sh) => ({
-			id: sh.project.id,
-			name: sh.project.name,
-			role: sh.role,
-			createdAt: sh.createdAt,
-			updatedAt: sh.updatedAt,
-		}));
-}
-
-export async function getCredential(credentialId: string): Promise<ICredentialsDb | null> {
-	return await Container.get(CredentialsRepository).findOne({
-		where: { id: credentialId },
-		relations: ['shared', 'shared.project'],
-	});
-}
-
-function isProjectScopedExternalSecretsEnabled() {
-	return Container.get(ExternalSecretsConfig).externalSecretsForProjects;
+export async function getCredentials(credentialId: string): Promise<ICredentialsDb | null> {
+	return await Container.get(CredentialsRepository).findOneBy({ id: credentialId });
 }
 
 export async function getSharedCredentials(
@@ -97,27 +54,18 @@ export async function createCredential(
 	return newCredential;
 }
 
-/**
- * Creats a credential in the personal project of the given user.
- */
 export async function saveCredential(
 	payload: { type: string; name: string; data: ICredentialDataDecryptedObject },
 	user: User,
 ): Promise<CredentialsEntity> {
 	const credential = await createCredential(payload);
 
-	const projectRepository = Container.get(ProjectRepository);
-	const personalProject = await projectRepository.getPersonalProjectForUserOrFail(user.id);
-
-	await validateExternalSecretsPermissions({
-		user,
-		projectId: personalProject.id,
-		dataToSave: payload.data,
-	});
+	validateExternalSecretsPermissions(user, payload.data);
 
 	const encryptedData = await encryptCredential(credential);
 	Object.assign(credential, encryptedData);
 
+	const projectRepository = Container.get(ProjectRepository);
 	const { manager: dbManager } = projectRepository;
 	const result = await dbManager.transaction(async (transactionManager) => {
 		const savedCredential = await transactionManager.save<CredentialsEntity>(credential);
@@ -125,6 +73,11 @@ export async function saveCredential(
 		savedCredential.data = credential.data;
 
 		const newSharedCredential = new SharedCredentials();
+
+		const personalProject = await projectRepository.getPersonalProjectForUserOrFail(
+			user.id,
+			transactionManager,
+		);
 
 		Object.assign(newSharedCredential, {
 			role: 'credential:owner',
@@ -157,7 +110,7 @@ export async function saveCredential(
 }
 
 export async function updateCredential(
-	existingCredential: ICredentialsDb,
+	credentialId: string,
 	user: User,
 	updateData: {
 		type?: string;
@@ -167,12 +120,15 @@ export async function updateCredential(
 		isResolvable?: boolean;
 		isPartialData?: boolean;
 	},
-): Promise<ICredentialsDb> {
+): Promise<ICredentialsDb | null> {
+	const existingCredential = await getCredentials(credentialId);
+	if (!existingCredential) {
+		return null;
+	}
+
 	if (existingCredential.isManaged) {
 		throw new CredentialsIsNotUpdatableError('Managed credentials cannot be updated.');
 	}
-
-	const credentialId = existingCredential.id;
 
 	// Merge the update data with existing credential
 	const credentialData: Partial<CredentialsEntity> = {};
@@ -187,31 +143,17 @@ export async function updateCredential(
 
 	// If data is provided, encrypt it
 	if (updateData.data !== undefined) {
+		// Never allow changing oauthTokenData via API
+		if (updateData.data?.oauthTokenData) {
+			delete updateData.data.oauthTokenData;
+		}
+
 		const credentialsService = Container.get(CredentialsService);
 
 		// Decrypt existing data to access oauthTokenData
 		const decryptedData = credentialsService.decrypt(existingCredential as CredentialsEntity, true);
 
-		// eslint-disable-next-line @typescript-eslint/no-non-null-asserted-optional-chain -- credential will always have an owner
-		const projectOwningCredential = existingCredential.shared?.find(
-			(shared) => shared.role === 'credential:owner',
-		)!;
-
-		await validateExternalSecretsPermissions({
-			user,
-			projectId: projectOwningCredential.project.id,
-			dataToSave: updateData.data,
-			decryptedExistingData: decryptedData,
-		});
-
-		if (isProjectScopedExternalSecretsEnabled() && decryptedData) {
-			await validateAccessToReferencedSecretProviders(
-				projectOwningCredential.project.id,
-				updateData.data,
-				Container.get(SecretsProviderAccessCheckService),
-				'update',
-			);
-		}
+		validateExternalSecretsPermissions(user, updateData.data, decryptedData);
 
 		let dataToEncrypt: ICredentialDataDecryptedObject;
 
@@ -229,6 +171,11 @@ export async function updateCredential(
 		} else {
 			// isPartialData is false or undefined (default): replace entire data object
 			dataToEncrypt = updateData.data;
+		}
+
+		// Preserve oauthTokenData from existing credential
+		if (decryptedData.oauthTokenData) {
+			dataToEncrypt.oauthTokenData = decryptedData.oauthTokenData;
 		}
 
 		const newCredential = new CredentialsEntity();
@@ -255,8 +202,7 @@ export async function updateCredential(
 
 	await Container.get(CredentialsRepository).update(credentialId, credentialData);
 
-	// credential exists since we just updated it
-	return (await getCredential(credentialId))!;
+	return await getCredentials(credentialId);
 }
 
 export async function removeCredential(

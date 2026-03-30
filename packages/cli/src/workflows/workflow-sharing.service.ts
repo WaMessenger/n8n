@@ -111,14 +111,14 @@ export class WorkflowSharingService {
 		});
 	}
 
-	async getOwnedWorkflowsInPersonalProject(userId: string): Promise<string[]> {
+	async getOwnedWorkflowsInPersonalProject(user: User): Promise<string[]> {
 		const sharedWorkflows = await this.sharedWorkflowRepository.find({
 			select: ['workflowId'],
 			where: {
 				role: 'workflow:owner',
 				project: {
 					projectRelations: {
-						userId,
+						userId: user.id,
 						role: { slug: PROJECT_OWNER_ROLE_SLUG },
 					},
 				},

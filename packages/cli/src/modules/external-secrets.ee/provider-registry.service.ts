@@ -30,18 +30,8 @@ export class ExternalSecretsProviderRegistry {
 		return new Map(this.providers);
 	}
 
-	getConnected(): Map<string, SecretsProvider> {
-		const result = new Map<string, SecretsProvider>();
-		for (const [name, provider] of this.providers) {
-			if (provider.state === 'connected') {
-				result.set(name, provider);
-			}
-		}
-		return result;
-	}
-
-	getConnectedNames(): string[] {
-		return Array.from(this.getConnected().keys());
+	getConnected(): SecretsProvider[] {
+		return Array.from(this.providers.values()).filter((p) => p.state === 'connected');
 	}
 
 	getNames(): string[] {

@@ -72,6 +72,25 @@ $--mode-selector-width: 92px;
 		}
 	}
 
+	.background {
+		position: absolute;
+		background-color: var(--input-triple--color--background);
+		top: 0;
+		bottom: 0;
+		left: 0;
+		right: var(--resource-locator--input-issues--width);
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius);
+	}
+
+	.backgroundOverride {
+		right: var(--resource-locator--input-override--width);
+	}
+
+	.backgroundWithIssuesAndShowResourceLink {
+		right: 47px;
+	}
+
 	&.multipleModes {
 		.inputContainer {
 			display: flex;
@@ -104,18 +123,15 @@ $--mode-selector-width: 92px;
 	}
 }
 
-/** NOTE (@heymynameisrob): Manual override to match legacy size of Select. Will need removing when sizes are unified **/
-.selectInput {
-	--input--height: 30px !important;
-}
-
 .selectInput input {
+	padding-right: 30px !important;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .selectIcon {
 	cursor: pointer;
+	font-size: 14px;
 	transition: transform 0.3s;
 	transform: rotateZ(0);
 
@@ -124,11 +140,8 @@ $--mode-selector-width: 92px;
 	}
 }
 
-.listModeInputContainer {
-	position: relative;
-	* {
-		cursor: pointer;
-	}
+.listModeInputContainer * {
+	cursor: pointer;
 }
 
 .errorContainer,
@@ -154,9 +167,13 @@ $--mode-selector-width: 92px;
 	font-size: var(--font-size--2xs);
 }
 
-.openResourceLink,
-.parameter-issues {
-	display: flex;
+.openResourceLink {
 	width: 25px !important;
-	justify-content: flex-end;
+	padding-left: var(--spacing--2xs);
+	padding-top: var(--spacing--4xs);
+	align-self: flex-start;
+}
+
+.parameter-issues {
+	width: 25px !important;
 }

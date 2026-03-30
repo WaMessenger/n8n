@@ -1,6 +1,6 @@
 import type { INodeProperties } from 'n8n-workflow';
 
-import { getBatchingOptionFields } from '@n8n/ai-utilities';
+import { getBatchingOptionFields } from '@utils/sharedFields';
 
 import { commonOptions } from '../options';
 

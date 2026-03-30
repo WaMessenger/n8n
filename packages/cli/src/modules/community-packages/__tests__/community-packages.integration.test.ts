@@ -1,8 +1,3 @@
-jest.mock('../npm-utils', () => ({
-	...jest.requireActual('../npm-utils'),
-	executeNpmCommand: jest.fn(),
-}));
-
 import { mockInstance } from '@n8n/backend-test-utils';
 import path from 'path';
 
@@ -10,7 +5,6 @@ import { LoadNodesAndCredentials } from '@/load-nodes-and-credentials';
 import { CommunityPackagesService } from '@/modules/community-packages/community-packages.service';
 import type { InstalledNodes } from '@/modules/community-packages/installed-nodes.entity';
 import type { InstalledPackages } from '@/modules/community-packages/installed-packages.entity';
-import { executeNpmCommand } from '@/modules/community-packages/npm-utils';
 
 import { COMMUNITY_PACKAGE_VERSION } from '../../../../test/integration/shared/constants';
 import { createOwner } from '../../../../test/integration/shared/db/users';
@@ -25,7 +19,6 @@ import {
 const communityPackagesService = mockInstance(CommunityPackagesService, {
 	hasMissingPackages: false,
 });
-const mockedExecuteNpmCommand = jest.mocked(executeNpmCommand);
 mockInstance(LoadNodesAndCredentials);
 
 const testServer = setupTestServer({
@@ -121,7 +114,7 @@ describe('GET /community-packages', () => {
 	test('should not check for updates if no packages installed', async () => {
 		await authAgent.get('/community-packages');
 
-		expect(mockedExecuteNpmCommand).not.toHaveBeenCalled();
+		expect(communityPackagesService.executeNpmCommand).not.toHaveBeenCalled();
 	});
 
 	test('should check for updates if packages installed', async () => {
@@ -129,16 +122,16 @@ describe('GET /community-packages', () => {
 
 		await authAgent.get('/community-packages').expect(200);
 
-		const args = [['outdated', '--json'], { doNotHandleError: true, cwd: expect.any(String) }];
+		const args = [['outdated', '--json'], { doNotHandleError: true }];
 
-		expect(mockedExecuteNpmCommand).toHaveBeenCalledWith(...args);
+		expect(communityPackagesService.executeNpmCommand).toHaveBeenCalledWith(...args);
 	});
 
 	test('should report package updates if available', async () => {
 		const pkg = mockPackage();
 		communityPackagesService.getAllInstalledPackages.mockResolvedValue([pkg]);
 
-		mockedExecuteNpmCommand.mockImplementation(() => {
+		communityPackagesService.executeNpmCommand.mockImplementation(() => {
 			throw {
 				code: 1,
 				stdout: JSON.stringify({

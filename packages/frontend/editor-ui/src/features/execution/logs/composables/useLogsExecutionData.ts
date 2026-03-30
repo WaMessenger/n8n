@@ -2,10 +2,6 @@ import { watch, computed, ref, type ComputedRef } from 'vue';
 import type { IExecutionResponse } from '@/features/execution/executions/executions.types';
 import { Workflow, type IRunExecutionData, type ITaskStartedData } from 'n8n-workflow';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import {
-	useWorkflowDocumentStore,
-	createWorkflowDocumentId,
-} from '@/app/stores/workflowDocument.store';
 import { useNodeHelpers } from '@/app/composables/useNodeHelpers';
 import {
 	copyExecutionData,
@@ -13,11 +9,11 @@ import {
 	findSubExecutionLocator,
 	mergeStartData,
 } from '@/features/execution/logs/logs.utils';
+import { parse } from 'flatted';
 import { useToast } from '@/app/composables/useToast';
 import type { LatestNodeInfo, LogEntry, LogTreeFilter } from '../logs.types';
 import { isChatNode } from '@/app/utils/aiUtils';
-import { CHAT_TRIGGER_NODE_TYPE, LOGS_EXECUTION_DATA_THROTTLE_DURATION } from '@/app/constants';
-import { useChatHubPanelStore } from '@/features/ai/chatHub/chatHubPanel.store';
+import { LOGS_EXECUTION_DATA_THROTTLE_DURATION } from '@/app/constants';
 import { useThrottleFn } from '@vueuse/core';
 import { injectWorkflowState } from '@/app/composables/useWorkflowState';
 import { useThrottleWithReactiveDelay } from '@n8n/composables/useThrottleWithReactiveDelay';
@@ -33,11 +29,6 @@ interface UseLogsExecutionDataOptions {
 export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionDataOptions = {}) {
 	const nodeHelpers = useNodeHelpers();
 	const workflowsStore = useWorkflowsStore();
-	const workflowDocumentStore = computed(() =>
-		workflowsStore.workflowId
-			? useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId))
-			: undefined,
-	);
 	const workflowState = injectWorkflowState();
 	const toast = useToast();
 
@@ -61,7 +52,7 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 	const latestNodeNameById = computed(() =>
 		Object.values(workflow.value?.nodes ?? {}).reduce<Record<string, LatestNodeInfo>>(
 			(acc, node) => {
-				const nodeInStore = workflowDocumentStore.value?.getNodeById(node.id) ?? null;
+				const nodeInStore = workflowsStore.getNodeById(node.id);
 
 				acc[node.id] = {
 					deleted: !nodeInStore,
@@ -73,22 +64,11 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 			{},
 		),
 	);
-	const chatHubPanelStore = useChatHubPanelStore();
-	const hasChat = computed(() => {
-		// When the floating chat panel experiment is enabled and the ChatTrigger has
-		// availableInChat enabled, the floating chat hub handles chat instead of the bottom panel
-		if (chatHubPanelStore.isFloatingChatEnabled) {
-			const isChatHubActive = (workflowDocumentStore.value?.allNodes ?? []).some(
-				(node) => node.type === CHAT_TRIGGER_NODE_TYPE && node.parameters?.availableInChat === true,
-			);
-			if (isChatHubActive) return false;
-		}
-
-		return [
-			Object.values(workflow.value?.nodes ?? {}),
-			workflowDocumentStore.value?.allNodes ?? [],
-		].some((nodes) => nodes.some(isChatNode));
-	});
+	const hasChat = computed(() =>
+		[Object.values(workflow.value?.nodes ?? {}), workflowsStore.workflow.nodes].some((nodes) =>
+			nodes.some(isChatNode),
+		),
+	);
 
 	const entries = computed<LogEntry[]>(() => {
 		if ((isEnabled !== undefined && !isEnabled.value) || !throttledState.value || !workflow.value) {
@@ -113,8 +93,6 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 		state.value = undefined;
 		workflowState.setWorkflowExecutionData(null);
 		nodeHelpers.updateNodesExecutionIssues();
-		// Clear partial execution destination to allow full workflow execution
-		workflowsStore.chatPartialExecutionDestinationNode = null;
 		void workflowsStore.fetchLastSuccessfulExecution();
 	}
 
@@ -127,7 +105,9 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 
 		try {
 			const subExecution = await workflowsStore.fetchExecutionDataById(locator.executionId);
-			const data = subExecution?.data ?? undefined;
+			const data = subExecution?.data
+				? (parse(subExecution.data as unknown as string) as IRunExecutionData)
+				: undefined;
 
 			if (!data || !subExecution) {
 				throw Error('Data is missing');

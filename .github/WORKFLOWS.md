@@ -173,7 +173,7 @@ These only run if specific files changed:
 | Files Changed                                                          | Workflow                    | Branch     |
 |------------------------------------------------------------------------|-----------------------------|------------|
 | `packages/@n8n/task-runner-python/**`                                  | `ci-python.yml`             | any        |
-| `packages/cli/src/databases/**`, `*.entity.ts`, `*.repository.ts`      | `test-db.yml`               | any        |
+| `packages/cli/src/databases/**`, `*.entity.ts`, `*.repository.ts`      | `test-db-postgres-mysql.yml`| any        |
 | `packages/frontend/@n8n/storybook/**`, design-system, chat             | `test-visual-storybook.yml` | master     |
 | `docker/images/n8n-base/Dockerfile`                                    | `build-base-image.yml`      | any        |
 | `**/package.json`, `**/turbo.json`                                     | `build-windows.yml`         | master     |
@@ -200,6 +200,7 @@ These only run if specific files changed:
 
 | Command            | Workflow                     | Permissions         |
 |--------------------|------------------------------|---------------------|
+| `/build-unit-test` | `ci-manual-unit-tests.yml`   | admin/write/maintain|
 | `/test-workflows`  | `test-workflows-callable.yml`| admin/write/maintain|
 
 **Why:** Re-run tests without pushing commits. Useful for flaky test investigation.
@@ -259,6 +260,9 @@ test-workflows-nightly.yml
     └──────────────────────────▶  test-workflows-callable.yml
 
 PR Comment Dispatchers (triggered by /command in PR comments):
+build-unit-test-pr-comment.yml
+    └──────────────────────────▶  ci-manual-unit-tests.yml
+
 test-workflows-pr-comment.yml
     └──────────────────────────▶  test-workflows-callable.yml
 ```
@@ -350,8 +354,8 @@ Runs on push to `master` or `1.x`:
 ```
 Push to master/1.x
 ├─ build-github (populate cache)
-├─ unit-test (matrix: Node 22.x, 24.13.1, 25.x)
-│   └─ Coverage only on 24.13.1
+├─ unit-test (matrix: Node 20.x, 22.x, 24.3.x)
+│   └─ Coverage only on 22.x
 ├─ lint
 └─ notify-on-failure (Slack #alerts-build)
 ```
@@ -363,7 +367,7 @@ Push to master/1.x
 | Schedule (UTC)            | Workflow                          | Purpose                  |
 |---------------------------|-----------------------------------|--------------------------|
 | Daily 00:00               | `docker-build-push.yml`           | Nightly Docker images    |
-| Daily 00:00               | `test-db.yml`                     | Database compatibility   |
+| Daily 00:00               | `test-db-postgres-mysql.yml`      | Database compatibility   |
 | Daily 00:00               | `test-e2e-performance-reusable.yml`| Performance E2E         |
 | Daily 00:00               | `test-visual-storybook.yml`       | Storybook deploy         |
 | Daily 00:00               | `test-visual-chromatic.yml`       | Visual regression        |
@@ -390,7 +394,7 @@ Composite actions in `.github/actions/`:
 
 ```yaml
 inputs:
-  node-version:        # default: '24.13.1'
+  node-version:        # default: '22.x'
   enable-docker-cache: # default: 'false' (Blacksmith Buildx)
   build-command:       # default: 'pnpm build'
 ```
@@ -418,6 +422,7 @@ Workflows with `workflow_call` trigger:
 | `test-e2e-ci-reusable.yml`         | `branch`                                      | E2E orchestrator      |
 | `test-e2e-docker-pull-reusable.yml`| `branch`, `n8n_version`                       | E2E with pulled image |
 | `test-workflows-callable.yml`      | `git_ref`, `compare_schemas`                  | Workflow tests        |
+| `ci-check-eligibility-reusable.yml`| (internal)                                    | PR eligibility checks |
 | `docker-build-push.yml`            | `n8n_version`, `release_type`, `push_enabled` | Docker build          |
 | `sec-ci-reusable.yml`              | `ref`                                         | Security orchestrator |
 | `sec-poutine-reusable.yml`         | `ref`                                         | Poutine scanner       |
@@ -474,6 +479,7 @@ Team ownership mappings in `CODEOWNERS`:
 | Path Pattern                                                 | Team                       |
 |--------------------------------------------------------------|----------------------------|
 | `packages/@n8n/db/src/migrations/`                           | @n8n-io/migrations-review  |
+| `packages/frontend/editor-ui/data/node-popularity.json`      | @n8n-io/catalysts          |
 
 ---
 
@@ -594,10 +600,10 @@ npm audit signatures n8n@VERSION
 
 VEX documents which CVEs actually affect n8n vs false positives from scanners.
 
-- **File:** `security/vex.openvex.json`
+- **File:** `vex.openvex.json` (repo root)
 - **Format:** OpenVEX (broad scanner compatibility - Trivy, Docker Scout, etc.)
 - **Attached to:** GitHub Release, Docker image attestations
-- **Used by:** Trivy scans (via `security/trivy.yaml`)
+- **Used by:** Trivy scans (via `.github/trivy.yaml`)
 
 **VEX Status Types:**
 | Status | Meaning |
@@ -615,7 +621,7 @@ cosign verify-attestation --type openvex \
   ghcr.io/n8n-io/n8n:VERSION
 ```
 
-**Adding a CVE statement to security/vex.openvex.json:**
+**Adding a CVE statement to vex.openvex.json:**
 ```json
 {
   "statements": [
@@ -659,7 +665,7 @@ cosign verify-attestation --type openvex \
 
 ### Redundancy Review
 
-Comment trigger (`/test-workflows`) is a workaround.
+Comment triggers (`/build-unit-test`, `/test-workflows`) are workarounds.
 
 Long-term: Main CI should be reliable enough to not need these.
 

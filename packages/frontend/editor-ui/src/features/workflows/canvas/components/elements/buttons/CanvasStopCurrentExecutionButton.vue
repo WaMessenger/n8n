@@ -5,7 +5,6 @@ import { computed } from 'vue';
 import { N8nIconButton } from '@n8n/design-system';
 const props = defineProps<{
 	stopping?: boolean;
-	size?: 'small' | 'medium' | 'large' | 'xlarge';
 }>();
 
 const i18n = useI18n();
@@ -19,10 +18,10 @@ const title = computed(() =>
 
 <template>
 	<N8nIconButton
-		variant="subtle"
 		icon="square"
-		:size="size ?? 'large'"
+		size="large"
 		class="stop-execution"
+		type="secondary"
 		:title="title"
 		:loading="stopping"
 		data-test-id="stop-execution-button"

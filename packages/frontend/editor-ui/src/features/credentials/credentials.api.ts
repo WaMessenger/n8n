@@ -9,29 +9,11 @@ import type {
 	INodeCredentialTestResult,
 } from 'n8n-workflow';
 import axios from 'axios';
-import { sleep } from 'n8n-workflow';
 import type { CreateCredentialDto } from '@n8n/api-types';
 
-async function fetchCredentialTypesJsonWithRetry(url: string, retries = 5, delay = 500) {
-	for (let attempt = 0; attempt < retries; attempt++) {
-		const response = await axios.get(url, { withCredentials: true });
-
-		if (
-			typeof response.data === 'object' &&
-			response.data !== null &&
-			Array.isArray(response.data)
-		) {
-			return response.data;
-		}
-
-		await sleep(delay * attempt);
-	}
-
-	throw new Error('Could not fetch credential types');
-}
-
 export async function getCredentialTypes(baseUrl: string): Promise<ICredentialType[]> {
-	return await fetchCredentialTypesJsonWithRetry(baseUrl + 'types/credentials.json');
+	const { data } = await axios.get(baseUrl + 'types/credentials.json', { withCredentials: true });
+	return data;
 }
 
 export async function getCredentialsNewName(
@@ -41,35 +23,19 @@ export async function getCredentialsNewName(
 	return await makeRestApiRequest(context, 'GET', '/credentials/new', name ? { name } : {});
 }
 
-export interface GetAllCredentialsOptions {
-	filter?: object;
-	includeScopes?: boolean;
-	onlySharedWithMe?: boolean;
-	includeGlobal?: boolean;
-	/**
-	 * The implementation of the externalSecretsStore filter option is not optimized for performance.
-	 * Don't expose it via the filter selection component. It shall only be provided when clicking on
-	 * the link to jump to this overview from the "Delete secret provider connection" modal.
-	 *
-	 * See RFC to improve its performance in the future:
-	 * https://www.notion.so/n8n/Querying-credential-dependencies-e-g-External-Secret-Store-stored-in-expressions-3035b6e0c94f80e78448ff08e5528c2a
-	 */
-	externalSecretsStore?: string;
-}
-
 export async function getAllCredentials(
 	context: IRestApiContext,
-	options: GetAllCredentialsOptions = {},
+	filter?: object,
+	includeScopes?: boolean,
+	onlySharedWithMe?: boolean,
+	includeGlobal?: boolean,
 ): Promise<ICredentialsResponse[]> {
-	const { filter, includeScopes, onlySharedWithMe, includeGlobal, externalSecretsStore } = options;
-
 	return await makeRestApiRequest(context, 'GET', '/credentials', {
 		...(includeScopes ? { includeScopes } : {}),
 		includeData: true,
 		...(filter ? { filter } : {}),
 		...(onlySharedWithMe ? { onlySharedWithMe } : {}),
 		...(typeof includeGlobal === 'boolean' ? { includeGlobal } : {}),
-		...(externalSecretsStore ? { externalSecretsStore } : {}),
 	});
 }
 

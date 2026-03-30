@@ -4,7 +4,7 @@ import { action } from 'storybook/actions';
 import N8nLink from './Link.vue';
 
 export default {
-	title: 'Core/Link',
+	title: 'Atoms/Link',
 	component: N8nLink,
 	argTypes: {
 		size: {
@@ -12,12 +12,6 @@ export default {
 				type: 'select',
 			},
 			options: ['small', 'medium', 'large'],
-		},
-	},
-
-	parameters: {
-		docs: {
-			description: { component: 'A text link component for navigation and inline actions.' },
 		},
 	},
 };

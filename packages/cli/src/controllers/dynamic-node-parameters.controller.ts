@@ -13,7 +13,7 @@ import { getBase } from '@/workflow-execute-additional-data';
 
 @RestController('/dynamic-node-parameters')
 export class DynamicNodeParametersController {
-	constructor(private readonly dynamicNodeParametersService: DynamicNodeParametersService) {}
+	constructor(private readonly service: DynamicNodeParametersService) {}
 
 	@Post('/options')
 	async getOptions(
@@ -21,7 +21,7 @@ export class DynamicNodeParametersController {
 		_res: Response,
 		@Body payload: OptionsRequestDto,
 	): Promise<INodePropertyOptions[]> {
-		await this.dynamicNodeParametersService.refineResourceIds(req.user, payload);
+		await this.service.scrubInaccessibleProjectId(req.user, payload);
 
 		const {
 			credentials,
@@ -41,7 +41,7 @@ export class DynamicNodeParametersController {
 		additionalData.dataTableProjectId = projectId;
 
 		if (methodName) {
-			return await this.dynamicNodeParametersService.getOptionsViaMethodName(
+			return await this.service.getOptionsViaMethodName(
 				methodName,
 				path,
 				additionalData,
@@ -52,7 +52,7 @@ export class DynamicNodeParametersController {
 		}
 
 		if (loadOptions) {
-			return await this.dynamicNodeParametersService.getOptionsViaLoadOptions(
+			return await this.service.getOptionsViaLoadOptions(
 				loadOptions,
 				additionalData,
 				nodeTypeAndVersion,
@@ -70,7 +70,7 @@ export class DynamicNodeParametersController {
 		_res: Response,
 		@Body payload: ResourceLocatorRequestDto,
 	) {
-		await this.dynamicNodeParametersService.refineResourceIds(req.user, payload);
+		await this.service.scrubInaccessibleProjectId(req.user, payload);
 
 		const {
 			path,
@@ -90,7 +90,7 @@ export class DynamicNodeParametersController {
 		});
 		additionalData.dataTableProjectId = projectId;
 
-		return await this.dynamicNodeParametersService.getResourceLocatorResults(
+		return await this.service.getResourceLocatorResults(
 			methodName,
 			path,
 			additionalData,
@@ -108,7 +108,7 @@ export class DynamicNodeParametersController {
 		_res: Response,
 		@Body payload: ResourceMapperFieldsRequestDto,
 	) {
-		await this.dynamicNodeParametersService.refineResourceIds(req.user, payload);
+		await this.service.scrubInaccessibleProjectId(req.user, payload);
 
 		const { path, methodName, credentials, currentNodeParameters, nodeTypeAndVersion, projectId } =
 			payload;
@@ -120,7 +120,7 @@ export class DynamicNodeParametersController {
 		});
 		additionalData.dataTableProjectId = projectId;
 
-		return await this.dynamicNodeParametersService.getResourceMappingFields(
+		return await this.service.getResourceMappingFields(
 			methodName,
 			path,
 			additionalData,
@@ -136,7 +136,7 @@ export class DynamicNodeParametersController {
 		_res: Response,
 		@Body payload: ResourceMapperFieldsRequestDto,
 	) {
-		await this.dynamicNodeParametersService.refineResourceIds(req.user, payload);
+		await this.service.scrubInaccessibleProjectId(req.user, payload);
 
 		const { path, methodName, currentNodeParameters, nodeTypeAndVersion, projectId } = payload;
 
@@ -146,7 +146,7 @@ export class DynamicNodeParametersController {
 			projectId,
 		});
 
-		return await this.dynamicNodeParametersService.getLocalResourceMappingFields(
+		return await this.service.getLocalResourceMappingFields(
 			methodName,
 			path,
 			additionalData,
@@ -160,7 +160,7 @@ export class DynamicNodeParametersController {
 		_res: Response,
 		@Body payload: ActionResultRequestDto,
 	): Promise<NodeParameterValueType> {
-		await this.dynamicNodeParametersService.refineResourceIds(req.user, payload);
+		await this.service.scrubInaccessibleProjectId(req.user, payload);
 
 		const {
 			currentNodeParameters,
@@ -178,7 +178,7 @@ export class DynamicNodeParametersController {
 			currentNodeParameters,
 		});
 
-		return await this.dynamicNodeParametersService.getActionResult(
+		return await this.service.getActionResult(
 			handler,
 			path,
 			additionalData,

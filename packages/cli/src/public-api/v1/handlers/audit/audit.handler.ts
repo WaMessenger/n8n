@@ -5,7 +5,7 @@ import type { AuditRequest } from '@/public-api/types';
 
 import { apiKeyHasScopeWithGlobalScopeFallback } from '../../shared/middlewares/global.middleware';
 
-export = {
+export default {
 	generateAudit: [
 		apiKeyHasScopeWithGlobalScopeFallback({ scope: 'securityAudit:generate' }),
 		async (req: AuditRequest.Generate, res: Response): Promise<Response> => {

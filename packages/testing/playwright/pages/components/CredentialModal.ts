@@ -39,40 +39,9 @@ export class CredentialModal extends BaseModal {
 	}
 
 	async fillField(key: string, value: string): Promise<void> {
-		const parameterInput = this.root.getByTestId(`parameter-input-${key}`);
-		const input = parameterInput.locator('input, textarea');
-		// Wait for input to be visible before filling
-		await input.waitFor({ state: 'visible', timeout: 10000 });
+		const input = this.root.getByTestId(`parameter-input-${key}`).locator('input, textarea');
 		await input.fill(value);
 		await expect(input).toHaveValue(value);
-	}
-
-	/**
-	 * Switch a credential field to expression mode and fill it with an expression.
-	 *
-	 * Expression mode is activated by clicking the "Expression" radio button that
-	 * appears when hovering over a parameter input.
-	 *
-	 * @example
-	 * await modal.fillExpressionField('value', "{{ $secrets['myVault']['apikey'] }}");
-	 */
-	async fillExpressionField(key: string, expression: string): Promise<void> {
-		const parameterInput = this.root
-			.getByTestId('credential-connection-parameter')
-			.getByTestId(key);
-
-		// Hover to reveal the Fixed / Expression toggle
-		await parameterInput.locator('label').first().hover();
-		await parameterInput.getByTestId('parameter-options-container').waitFor({ state: 'visible' });
-
-		// Click the "Expression" radio option
-		await parameterInput.getByTestId('radio-button-expression').click();
-
-		// After switching modes, the field becomes a CodeMirror editor
-		const cmContent = parameterInput.locator('.cm-content');
-		await cmContent.waitFor({ state: 'visible', timeout: 10_000 });
-		await cmContent.click();
-		await cmContent.fill(expression);
 	}
 
 	async fillAllFields(values: Record<string, string>): Promise<void> {
@@ -85,26 +54,12 @@ export class CredentialModal extends BaseModal {
 		return this.root.getByTestId('credential-save-button');
 	}
 
-	getParameterInputHint(): Locator {
-		return this.container.getByTestId('parameter-input-hint');
-	}
-
-	/**
-	 * Wait for save to fully complete.
-	 * After saving (and optional credential testing), the button becomes
-	 * disabled (no unsaved changes) and is no longer loading
-	 */
-	async waitForSaveComplete(): Promise<void> {
-		const btn = this.getSaveButton().locator('button');
-		await expect(async () => {
-			await expect(btn).toBeDisabled();
-			await expect(btn).not.toHaveAttribute('aria-busy', 'true');
-		}).toPass({ timeout: 10000 });
-	}
-
 	async save(): Promise<void> {
-		await this.getSaveButton().click();
-		await this.waitForSaveComplete();
+		const saveBtn = this.getSaveButton();
+		await saveBtn.click();
+		await saveBtn.waitFor({ state: 'visible' });
+
+		await saveBtn.getByText('Saved', { exact: true }).waitFor({ state: 'visible', timeout: 3000 });
 	}
 
 	async close(): Promise<void> {
@@ -123,18 +78,14 @@ export class CredentialModal extends BaseModal {
 	 */
 	async addCredential(
 		fields: Record<string, string>,
-		options?: { closeDialog?: boolean; skipSave?: boolean; name?: string },
+		options?: { closeDialog?: boolean; name?: string },
 	): Promise<void> {
 		await this.fillAllFields(fields);
 		if (options?.name) {
 			await this.getCredentialName().click();
 			await this.getNameInput().fill(options.name);
 		}
-
-		if (!options?.skipSave) {
-			await this.save();
-		}
-
+		await this.save();
 		const shouldClose = options?.closeDialog ?? true;
 		if (shouldClose) {
 			await this.close();
@@ -142,11 +93,15 @@ export class CredentialModal extends BaseModal {
 	}
 
 	get oauthConnectButton() {
-		return this.root.getByTestId('quick-connect-button');
+		return this.root.getByTestId('oauth-connect-button');
 	}
 
 	get oauthConnectSuccessBanner() {
 		return this.root.getByTestId('oauth-connect-success-banner');
+	}
+
+	getTestSuccessTag(): Locator {
+		return this.root.getByTestId('credentials-config-container-test-success');
 	}
 
 	async editCredential(): Promise<void> {
@@ -167,21 +122,16 @@ export class CredentialModal extends BaseModal {
 		await this.getNameInput().press('Enter');
 	}
 
+	getAuthMethodSelector() {
+		return this.root.page().getByText('Select Authentication Method');
+	}
+
 	getOAuthRedirectUrl() {
 		return this.root.page().getByTestId('oauth-redirect-url');
 	}
 
-	getModeSelector() {
-		return this.root.getByTestId('credential-mode-selector');
-	}
-
-	getModeDropdownTrigger() {
-		return this.root.getByTestId('credential-mode-dropdown-trigger');
-	}
-
-	async selectAuthTypeFromDropdown(optionName: string | RegExp): Promise<void> {
-		await this.getModeDropdownTrigger().click();
-		await this.root.page().getByRole('menuitem', { name: optionName }).click();
+	getAuthTypeRadioButtons() {
+		return this.root.page().locator('label.el-radio');
 	}
 
 	async changeTab(tabName: 'Sharing'): Promise<void> {
@@ -211,23 +161,11 @@ export class CredentialModal extends BaseModal {
 
 	/**
 	 * Add a user to credential sharing
-	 * @param emailOrName - User email or name to share with
+	 * @param email - User email to share with
 	 */
-	async addUserToSharing(emailOrName: string): Promise<void> {
+	async addUserToSharing(email: string): Promise<void> {
 		await this.getUsersSelect().click();
-		const dropdown = this.getVisibleDropdown();
-		// Wait for dropdown content to load
-		await dropdown.locator('.el-select-dropdown__item').first().waitFor({ state: 'visible' });
-
-		// Try to find by email or name (personal projects now show "Personal space" instead of email)
-		const byEmail = dropdown.getByText(emailOrName.toLowerCase(), { exact: false });
-		if ((await byEmail.count()) > 0) {
-			await byEmail.click();
-		} else {
-			// For personal projects, try matching by name part of email
-			const namePart = emailOrName.split('@')[0].replace(/[.-]/g, ' ');
-			await dropdown.getByText(new RegExp(namePart, 'i')).first().click();
-		}
+		await this.getVisibleDropdown().getByText(email.toLowerCase(), { exact: false }).click();
 	}
 
 	/**
@@ -247,6 +185,9 @@ export class CredentialModal extends BaseModal {
 					response.request().method() === 'PUT',
 			);
 
-		await this.waitForSaveComplete();
+		await saveBtn.getByText('Saved', { exact: true }).waitFor({
+			state: 'visible',
+			timeout: 3000,
+		});
 	}
 }

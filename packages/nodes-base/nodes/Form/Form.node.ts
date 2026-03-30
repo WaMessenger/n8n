@@ -8,14 +8,19 @@ import type {
 	IWebhookResponseData,
 } from 'n8n-workflow';
 import {
+	Node,
+	updateDisplayOptions,
+	NodeOperationError,
 	FORM_NODE_TYPE,
 	FORM_TRIGGER_NODE_TYPE,
-	Node,
+	tryToParseJsonToFormFields,
 	NodeConnectionTypes,
-	NodeOperationError,
-	updateDisplayOptions,
 } from 'n8n-workflow';
 
+import { cssVariables } from './cssVariables';
+import { renderFormCompletion } from './utils/formCompletionUtils';
+import { getFormTriggerNode, renderFormNode } from './utils/formNodeUtils';
+import { prepareFormReturnItem, resolveRawData } from './utils/utils';
 import { configureWaitTillDate } from '../../utils/sendAndWait/configureWaitTillDate.util';
 import { limitWaitTimeProperties } from '../../utils/sendAndWait/descriptions';
 import {
@@ -24,10 +29,6 @@ import {
 	formFieldsDynamic,
 	formTitle,
 } from '../Form/common.descriptions';
-import { cssVariables } from './cssVariables';
-import { renderFormCompletion } from './utils/formCompletionUtils';
-import { getFormTriggerNode, renderFormNode } from './utils/formNodeUtils';
-import { parseFormFields, prepareFormReturnItem } from './utils/utils';
 
 const waitTimeProperties: INodeProperties[] = [
 	{
@@ -289,14 +290,6 @@ export class Form extends Node {
 		defaults: {
 			name: 'Form',
 		},
-		builderHint: {
-			relatedNodes: [
-				{
-					nodeType: 'n8n-nodes-base.formTrigger',
-					relationHint: 'Creates additional pages/steps after the trigger',
-				},
-			],
-		},
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
 		waitingNodeTooltip:
@@ -365,17 +358,20 @@ export class Form extends Node {
 
 		let fields: FormFieldsParameter = [];
 		if (defineForm === 'json') {
-			fields = parseFormFields(context, {
-				defineForm: 'json',
-				fieldsParameterName: 'jsonOutput',
-				mode,
-			});
+			try {
+				const jsonOutput = context.getNodeParameter('jsonOutput', '', {
+					rawExpressions: true,
+				}) as string;
+
+				fields = tryToParseJsonToFormFields(resolveRawData(context, jsonOutput));
+			} catch (error) {
+				throw new NodeOperationError(context.getNode(), error.message, {
+					description: error.message,
+					type: mode === 'test' ? 'manual-form-test' : undefined,
+				});
+			}
 		} else {
-			fields = parseFormFields(context, {
-				defineForm: 'fields',
-				fieldsParameterName: 'formFields.values',
-				mode,
-			});
+			fields = context.getNodeParameter('formFields.values', []) as FormFieldsParameter;
 		}
 
 		const method = context.getRequestObject().method;
@@ -438,11 +434,6 @@ export class Form extends Node {
 		}
 
 		const waitTill = configureWaitTillDate(context, 'root');
-
-		// Add signed resumeFormUrl to metadata for frontend to use when opening form popup
-		const resumeFormUrl = context.evaluateExpression('{{ $execution.resumeFormUrl }}', 0) as string;
-		context.setMetadata({ resumeFormUrl });
-
 		await context.putExecutionToWait(waitTill);
 
 		context.sendResponse({

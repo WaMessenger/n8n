@@ -9,17 +9,19 @@ const emit = defineEmits<{ openNdv: []; toggleExpand: [] }>();
 <template>
 	<div :class="$style.actions">
 		<N8nIconButton
-			variant="ghost"
 			icon="expand"
-			size="xsmall"
+			type="secondary"
+			text
+			size="mini"
 			icon-size="small"
 			aria-label="Open..."
 			@click.stop="emit('openNdv')"
 		/>
 		<N8nIconButton
-			variant="ghost"
 			:icon="isExpanded ? 'chevron-down' : 'chevron-up'"
-			size="xsmall"
+			type="secondary"
+			text
+			size="mini"
 			icon-size="medium"
 			aria-label="Toggle expand"
 			@click.stop="emit('toggleExpand')"

@@ -1,4 +1,5 @@
 import {
+	type CodeExecutionMode,
 	type IExecuteFunctions,
 	type INodeExecutionData,
 	type WorkflowExecuteMode,
@@ -18,6 +19,8 @@ const JS_TEXT_KEYS: TextKeys = {
  */
 export class JsTaskRunnerSandbox {
 	constructor(
+		private readonly jsCode: string,
+		private readonly nodeMode: CodeExecutionMode,
 		private readonly workflowMode: WorkflowExecuteMode,
 		private readonly executeFunctions: Pick<
 			IExecuteFunctions,
@@ -27,14 +30,14 @@ export class JsTaskRunnerSandbox {
 		private readonly additionalProperties: Record<string, unknown> = {},
 	) {}
 
-	async runCodeAllItems(code: string): Promise<INodeExecutionData[]> {
+	async runCodeAllItems(): Promise<INodeExecutionData[]> {
 		const itemIndex = 0;
 
 		const executionResult = await this.executeFunctions.startJob<INodeExecutionData[]>(
 			'javascript',
 			{
-				code,
-				nodeMode: 'runOnceForAllItems',
+				code: this.jsCode,
+				nodeMode: this.nodeMode,
 				workflowMode: this.workflowMode,
 				continueOnFail: this.executeFunctions.continueOnFail(),
 				additionalProperties: this.additionalProperties,
@@ -53,14 +56,14 @@ export class JsTaskRunnerSandbox {
 		);
 	}
 
-	async runCodeForTool(code: string): Promise<unknown> {
+	async runCodeForTool(): Promise<unknown> {
 		const itemIndex = 0;
 
 		const executionResult = await this.executeFunctions.startJob(
 			'javascript',
 			{
-				code,
-				nodeMode: 'runOnceForAllItems',
+				code: this.jsCode,
+				nodeMode: this.nodeMode,
 				workflowMode: this.workflowMode,
 				continueOnFail: this.executeFunctions.continueOnFail(),
 				additionalProperties: this.additionalProperties,
@@ -75,8 +78,8 @@ export class JsTaskRunnerSandbox {
 		return executionResult.result;
 	}
 
-	async runCodeForEachItem(code: string, numInputItems: number): Promise<INodeExecutionData[]> {
-		validateNoDisallowedMethodsInRunForEach(code, 0);
+	async runCodeForEachItem(numInputItems: number): Promise<INodeExecutionData[]> {
+		validateNoDisallowedMethodsInRunForEach(this.jsCode, 0);
 
 		const itemIndex = 0;
 		const chunks = this.chunkInputItems(numInputItems);
@@ -86,8 +89,8 @@ export class JsTaskRunnerSandbox {
 			const executionResult = await this.executeFunctions.startJob<INodeExecutionData[]>(
 				'javascript',
 				{
-					code,
-					nodeMode: 'runOnceForEachItem',
+					code: this.jsCode,
+					nodeMode: this.nodeMode,
 					workflowMode: this.workflowMode,
 					continueOnFail: this.executeFunctions.continueOnFail(),
 					chunk: {
@@ -118,27 +121,6 @@ export class JsTaskRunnerSandbox {
 		}
 
 		return executionResults;
-	}
-
-	async runCode<T = unknown>(code: string): Promise<T> {
-		const executionResult = await this.executeFunctions.startJob(
-			'javascript',
-			{
-				code,
-				nodeMode: 'runCode',
-				workflowMode: this.workflowMode,
-				continueOnFail: this.executeFunctions.continueOnFail(),
-				additionalProperties: this.additionalProperties,
-			},
-			0,
-		);
-
-		if (!executionResult.ok) {
-			throwExecutionError('error' in executionResult ? executionResult.error : {});
-		}
-
-		// We just assume the caller types the result correctly to match the code
-		return executionResult.result as T;
 	}
 
 	/** Chunks the input items into chunks of 1000 items each */

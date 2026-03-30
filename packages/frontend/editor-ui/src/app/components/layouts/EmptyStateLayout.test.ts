@@ -76,9 +76,6 @@ describe('EmptyStateLayout', () => {
 		} as unknown as ReturnType<typeof useSourceControlStore>['preferences'];
 
 		bannersStore.bannersHeight = 0;
-
-		// Default: feature disabled (control variant)
-		recommendedTemplatesStore.isFeatureEnabled = false;
 	});
 
 	afterEach(() => {
@@ -87,7 +84,7 @@ describe('EmptyStateLayout', () => {
 
 	describe('when recommended templates feature is enabled', () => {
 		beforeEach(() => {
-			recommendedTemplatesStore.isFeatureEnabled = true;
+			recommendedTemplatesStore.isFeatureEnabled.mockReturnValue(true);
 		});
 
 		it('should render welcome heading with user name', () => {
@@ -132,7 +129,7 @@ describe('EmptyStateLayout', () => {
 
 	describe('when recommended templates feature is disabled', () => {
 		beforeEach(() => {
-			recommendedTemplatesStore.isFeatureEnabled = false;
+			recommendedTemplatesStore.isFeatureEnabled.mockReturnValue(false);
 		});
 
 		it('should render heading with user name', () => {
@@ -177,7 +174,7 @@ describe('EmptyStateLayout', () => {
 
 	describe('when in read-only environment', () => {
 		beforeEach(() => {
-			recommendedTemplatesStore.isFeatureEnabled = true;
+			recommendedTemplatesStore.isFeatureEnabled.mockReturnValue(true);
 			sourceControlStore.preferences = {
 				branchReadOnly: true,
 			} as unknown as ReturnType<typeof useSourceControlStore>['preferences'];
@@ -198,7 +195,7 @@ describe('EmptyStateLayout', () => {
 
 	describe('when user does not have workflow create permission', () => {
 		beforeEach(() => {
-			recommendedTemplatesStore.isFeatureEnabled = true;
+			recommendedTemplatesStore.isFeatureEnabled.mockReturnValue(true);
 			projectsStore.personalProject = {
 				id: 'personal-project-1',
 				name: 'Personal Project',

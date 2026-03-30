@@ -160,7 +160,6 @@ defineExpose({
 .container {
 	display: inline-flex;
 	width: 100%;
-	--input--color--background: light-dark(var(--color--neutral-white), var(--color--neutral-950));
 }
 
 .withPrepend {
@@ -180,7 +179,7 @@ defineExpose({
 	display: flex;
 	align-items: center;
 	padding: 0 var(--spacing--3xs);
-	background-color: var(--input--color--background);
+	background-color: var(--color--background--light-2);
 	border-bottom-left-radius: var(--input--radius, var(--radius));
 	border-top-left-radius: var(--input--radius, var(--radius));
 	color: var(--color--text);

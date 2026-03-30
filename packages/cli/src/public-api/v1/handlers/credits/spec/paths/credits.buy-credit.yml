@@ -1,0 +1,61 @@
+post:
+  x-eov-operation-id: buyCredit
+  x-eov-operation-handler: v1/handlers/credits/credits.handler
+  tags:
+    - Plans
+  summary: Buy additional credit
+  description: Add credit to an existing active credit allocation
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            projectId:
+              type: string
+              description: Project ID
+              example: VmwOO9HeTEj20kxM
+            credit:
+              type: number
+              description: Credit amount to add
+              example: 500
+          required:
+            - projectId
+            - credit
+  responses:
+    '200':
+      description: Credit added successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id:
+                type: number
+              credit:
+                type: number
+              usedCredit:
+                type: number
+              startDate:
+                type: string
+                format: date-time
+              endDate:
+                type: string
+                format: date-time
+              projectId:
+                type: string
+              isActive:
+                type: boolean
+              createdAt:
+                type: string
+                format: date-time
+              updatedAt:
+                type: string
+                format: date-time
+    '400':
+      $ref: '../../../../shared/spec/responses/badRequest.yml'
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

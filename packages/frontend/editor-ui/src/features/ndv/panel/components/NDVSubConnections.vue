@@ -2,7 +2,6 @@
 import type { INodeUi } from '@/Interface';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
 import { computed, ref, watch } from 'vue';
 import { NodeHelpers } from 'n8n-workflow';
 import { useNodeHelpers } from '@/app/composables/useNodeHelpers';
@@ -26,7 +25,6 @@ interface Props {
 
 const props = defineProps<Props>();
 const workflowsStore = useWorkflowsStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
 const nodeTypesStore = useNodeTypesStore();
 const nodeHelpers = useNodeHelpers();
 const i18n = useI18n();
@@ -61,9 +59,7 @@ const nodeType = computed(() =>
 	nodeTypesStore.getNodeType(props.rootNode.type, props.rootNode.typeVersion),
 );
 
-const nodeData = computed(
-	() => workflowDocumentStore?.value?.getNodeByName(props.rootNode.name) ?? null,
-);
+const nodeData = computed(() => workflowsStore.getNodeByName(props.rootNode.name));
 const ndvStore = useNDVStore();
 
 const workflowObject = computed(() => workflowsStore.workflowObject as Workflow);
@@ -163,7 +159,7 @@ function expandConnectionGroup(connectionContext: ConnectionContext, isExpanded:
 function getINodesFromNames(names: string[]): NodeConfig[] {
 	return names
 		.map((name) => {
-			const node = workflowDocumentStore?.value?.getNodeByName(name) ?? null;
+			const node = workflowsStore.getNodeByName(name);
 			if (node) {
 				const matchedNodeType = nodeTypesStore.getNodeType(node.type);
 				if (matchedNodeType) {
@@ -326,9 +322,9 @@ defineExpose({
 										</template>
 									</template>
 									<N8nIconButton
-										variant="subtle"
 										size="medium"
 										icon="plus"
+										type="tertiary"
 										:data-test-id="`add-subnode-${getConnectionKey(connection, index)}`"
 									/>
 								</N8nTooltip>

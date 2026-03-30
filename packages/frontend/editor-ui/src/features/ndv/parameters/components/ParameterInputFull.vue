@@ -33,12 +33,9 @@ import {
 } from '../utils/fromAIOverride.utils';
 import { useTelemetry } from '@/app/composables/useTelemetry';
 import { inject } from 'vue';
-import { ChatHubToolContextKey, ExpressionLocalResolveContextSymbol } from '@/app/constants';
+import { ExpressionLocalResolveContextSymbol } from '@/app/constants';
 
 import { N8nInputLabel } from '@n8n/design-system';
-import { useCollectionOverhaul } from '@/app/composables/useCollectionOverhaul';
-import type { ParameterOptionsOverrides } from '@/features/ndv/shared/ndv.utils';
-
 type Props = {
 	parameter: INodeProperties;
 	path: string;
@@ -55,7 +52,6 @@ type Props = {
 	entryIndex?: number;
 	showDelete?: boolean;
 	onDelete?: () => void;
-	optionsOverrides?: ParameterOptionsOverrides;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -87,10 +83,8 @@ const wrapperHovered = ref(false);
 
 const ndvStore = useNDVStore();
 const telemetry = useTelemetry();
-const { isEnabled: isCollectionOverhaulEnabled } = useCollectionOverhaul();
 
 const expressionLocalResolveCtx = inject(ExpressionLocalResolveContextSymbol, undefined);
-const isChatHubToolContext = inject(ChatHubToolContextKey, false);
 const activeNode = computed(() => {
 	const ctx = expressionLocalResolveCtx?.value;
 
@@ -128,19 +122,7 @@ const isDropDisabled = computed(
 		isExpression.value,
 );
 const isExpression = computed(() => isValueExpression(props.parameter, props.value));
-
-const useInlineSwitchLayout = computed(
-	() =>
-		props.parameter.type === 'boolean' && isCollectionOverhaulEnabled.value && !isExpression.value,
-);
-
-const parameterTooltipText = computed(() =>
-	i18n.nodeText(activeNode.value?.type).inputLabelDescription(props.parameter, props.path),
-);
-
 const showExpressionSelector = computed(() => {
-	if (props.optionsOverrides?.hideExpressionSelector) return false;
-
 	if (isResourceLocator.value) {
 		// The resourceLocator handles overrides itself, so we use this hack to
 		// infer whether it's overridden and we should hide the toggle
@@ -327,9 +309,6 @@ function applyOverride() {
 function removeOverride(clearField = false) {
 	if (!fromAIOverride.value) return;
 
-	// In chat hub tool configuration context, always reset to default since expressions aren't supported
-	const shouldClear = clearField || isChatHubToolContext;
-
 	telemetry.track('User turned off fromAI override', {
 		nodeType: activeNode.value?.type,
 		parameter: props.path,
@@ -337,7 +316,7 @@ function removeOverride(clearField = false) {
 	valueChanged({
 		node: activeNode.value?.name,
 		name: props.path,
-		value: shouldClear
+		value: clearField
 			? props.parameter.default
 			: buildValueFromOverride(fromAIOverride.value, props, false),
 	});
@@ -349,78 +328,13 @@ function removeOverride(clearField = false) {
 </script>
 
 <template>
-	<div
-		v-if="useInlineSwitchLayout"
-		:class="$style.inlineSwitchWrapper"
-		@mouseenter="onWrapperMouseEnter"
-		@mouseleave="onWrapperMouseLeave"
-	>
-		<DraggableTarget
-			type="mapping"
-			:disabled="isDropDisabled"
-			sticky
-			:sticky-offset="[3, 3]"
-			:class="$style.inlineSwitchToggle"
-			@drop="onDrop"
-		>
-			<template #default="{ droppable, activeDrop }">
-				<ParameterInputWrapper
-					ref="parameterInputWrapper"
-					:parameter="parameter"
-					:model-value="value"
-					:path="path"
-					:is-read-only="isReadOnly"
-					:rows="rows"
-					:droppable="droppable"
-					:active-drop="activeDrop"
-					:force-show-expression="forceShowExpression"
-					:hide-issues="hideIssues"
-					:label="label"
-					:event-bus="eventBus"
-					input-size="small"
-					@update="valueChanged"
-					@text-input="onTextInput"
-					@focus="onFocus"
-					@blur="onBlur"
-					@drop="onDrop"
-				/>
-			</template>
-		</DraggableTarget>
-		<N8nInputLabel
-			:class="$style.inlineSwitchLabel"
-			:label="i18n.nodeText(activeNode?.type).inputLabelDisplayName(parameter, path)"
-			:tooltip-text="parameterTooltipText"
-			:show-tooltip="focused"
-			:show-options="menuExpanded || focused || wrapperHovered"
-			:bold="false"
-			:size="label.size"
-			:input-name="parameter.name"
-			color="text-dark"
-		>
-			<template #options>
-				<ParameterOptions
-					v-if="displayOptions"
-					:parameter="parameter"
-					:value="value"
-					:is-read-only="isReadOnly"
-					:show-options="displayOptions"
-					:show-expression-selector="showExpressionSelector"
-					:is-content-overridden="isContentOverride"
-					:show-delete="showDelete"
-					:on-delete="onDelete"
-					@update:model-value="optionSelected"
-					@menu-expanded="onMenuExpanded"
-				/>
-			</template>
-		</N8nInputLabel>
-		<FromAiOverrideButton v-if="showOverrideButton" @click="applyOverride" />
-	</div>
 	<N8nInputLabel
-		v-else
 		ref="inputLabel"
 		:class="[$style.wrapper]"
 		:label="hideLabel ? '' : i18n.nodeText(activeNode?.type).inputLabelDisplayName(parameter, path)"
-		:tooltip-text="i18n.nodeText(activeNode?.type).inputLabelDescription(parameter, path)"
+		:tooltip-text="
+			hideLabel ? '' : i18n.nodeText(activeNode?.type).inputLabelDescription(parameter, path)
+		"
 		:show-tooltip="focused"
 		:show-options="menuExpanded || focused || forceShowExpression"
 		:options-position="optionsPosition"
@@ -442,7 +356,7 @@ function removeOverride(clearField = false) {
 					{ [$style.overrideButtonIssueOffset]: parameterInputWrapper?.displaysIssues },
 				]"
 			>
-				<FromAiOverrideButton position="standalone" @click="applyOverride" />
+				<FromAiOverrideButton @click="applyOverride" />
 			</div>
 		</template>
 
@@ -453,7 +367,6 @@ function removeOverride(clearField = false) {
 				:is-read-only="isReadOnly"
 				:show-options="displayOptions"
 				:show-expression-selector="showExpressionSelector"
-				:show-focus-panel="!optionsOverrides?.hideFocusPanelButton"
 				:is-content-overridden="isContentOverride"
 				:show-delete="showDelete"
 				:on-delete="onDelete"
@@ -492,7 +405,6 @@ function removeOverride(clearField = false) {
 						:label="label"
 						:event-bus="eventBus"
 						:can-be-overridden="canBeContentOverride"
-						:hide-label="hideLabel"
 						input-size="small"
 						@update="valueChanged"
 						@text-input="onTextInput"
@@ -520,7 +432,6 @@ function removeOverride(clearField = false) {
 				:is-read-only="isReadOnly"
 				:show-options="displayOptions"
 				:show-expression-selector="showExpressionSelector"
-				:show-focus-panel="!optionsOverrides?.hideFocusPanelButton"
 				:is-content-overridden="isContentOverride"
 				:show-delete="showDelete"
 				:on-delete="onDelete"
@@ -541,7 +452,6 @@ function removeOverride(clearField = false) {
 				:is-read-only="isReadOnly"
 				:show-options="displayOptions"
 				:show-expression-selector="showExpressionSelector"
-				:show-focus-panel="!optionsOverrides?.hideFocusPanelButton"
 				:is-content-overridden="isContentOverride"
 				:show-delete="showDelete"
 				:on-delete="onDelete"
@@ -569,35 +479,6 @@ function removeOverride(clearField = false) {
 		.optionsAbove {
 			opacity: 1;
 		}
-	}
-}
-
-.inlineSwitchWrapper {
-	display: flex;
-	align-items: center;
-	position: relative;
-	min-height: 30px;
-	gap: 0;
-	line-height: 0;
-}
-
-.inlineSwitchWrapper:has(:global(.switch-droppable-input)) {
-	.inlineSwitchLabel {
-		display: none;
-	}
-
-	.inlineSwitchToggle {
-		flex: 1;
-	}
-}
-
-.inlineSwitchLabel {
-	flex: 1;
-	min-width: 0;
-	padding-left: var(--spacing--2xs);
-
-	:global(label.n8n-input-label) {
-		padding-bottom: 0;
 	}
 }
 

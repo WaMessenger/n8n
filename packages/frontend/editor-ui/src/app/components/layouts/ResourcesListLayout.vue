@@ -12,7 +12,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import type { BaseFilters, Resource, SortingAndPaginationUpdates } from '@/Interface';
 import { isSharedResource, isResourceSortableByDate } from '@/app/utils/typeGuards';
-import { type LocalStorageTabKey, useN8nLocalStorage } from '@/app/composables/useN8nLocalStorage';
+import { useN8nLocalStorage } from '@/app/composables/useN8nLocalStorage';
 import { useResourcesListI18n } from '@/app/composables/useResourcesListI18n';
 
 import { ElPagination } from 'element-plus';
@@ -69,8 +69,6 @@ const props = withDefaults(
 		dontPerformSortingAndFiltering?: boolean;
 		hasEmptyState?: boolean;
 		uiConfig?: UIConfig;
-		tabKey?: LocalStorageTabKey;
-		persistKeyExclusions?: string[];
 	}>(),
 	{
 		displayName: (resource: ResourceType) => resource.name || '',
@@ -94,8 +92,6 @@ const props = withDefaults(
 			showFiltersDropdown: true,
 			sortEnabled: true,
 		}),
-		tabKey: 'workflows',
-		persistKeyExclusions: () => [],
 	},
 );
 
@@ -314,7 +310,6 @@ onBeforeUnmount(() => {
 
 //methods
 const captureSearchHotKey = (e: KeyboardEvent) => {
-	if (!props.uiConfig.searchEnabled) return;
 	if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
 		e.preventDefault();
 		focusSearchInput();
@@ -497,7 +492,7 @@ const savePaginationPreferences = async () => {
 		delete currentQuery.pageSize;
 	}
 
-	if (sortBy.value !== preferredSort.value && !props.persistKeyExclusions.includes(sortBy.value)) {
+	if (sortBy.value !== preferredSort.value) {
 		currentQuery.sort = sortBy.value;
 		preferredSort.value = sortBy.value;
 	} else {
@@ -506,9 +501,9 @@ const savePaginationPreferences = async () => {
 
 	n8nLocalStorage.saveProjectPreferencesToLocalStorage(
 		(route.params.projectId as string) ?? '',
-		props.tabKey,
+		'workflows',
 		{
-			sort: props.persistKeyExclusions.includes(sortBy.value) ? preferredSort.value : sortBy.value,
+			sort: sortBy.value,
 			pageSize: rowsPerPage.value,
 		},
 	);
@@ -532,7 +527,7 @@ const loadPaginationPreferences = async () => {
 	// For now, only load workflow list preferences from local storage
 	const localStorageValues = n8nLocalStorage.loadProjectPreferencesFromLocalStorage(
 		(route.params.projectId as string) ?? '',
-		props.tabKey,
+		'workflows',
 	);
 
 	const emitPayload: SortingAndPaginationUpdates = {};
@@ -631,7 +626,7 @@ defineExpose({
 								:model-value="filtersModel.search"
 								:class="$style.search"
 								:placeholder="getResourceText('search.placeholder', 'search.placeholder')"
-								size="medium"
+								size="small"
 								clearable
 								data-test-id="resources-list-search"
 								@update:model-value="onSearch"
@@ -644,7 +639,6 @@ defineExpose({
 								<N8nSelect
 									v-model="sortBy"
 									size="small"
-									:class="$style.resourceList"
 									data-test-id="resources-list-sort"
 									@change="setSorting(sortBy)"
 								>
@@ -809,12 +803,6 @@ defineExpose({
 		display: flex;
 		gap: var(--spacing--4xs);
 		align-items: center;
-
-		input {
-			min-height: 0;
-			width: 196px;
-			height: 32px;
-		}
 	}
 
 	@include mixins.breakpoint('xs-only') {
@@ -827,6 +815,10 @@ defineExpose({
 .search {
 	max-width: 196px;
 	justify-self: end;
+
+	input {
+		height: 30px;
+	}
 
 	@include mixins.breakpoint('sm-and-down') {
 		max-width: 100%;

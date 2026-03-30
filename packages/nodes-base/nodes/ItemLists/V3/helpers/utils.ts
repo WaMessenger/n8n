@@ -1,3 +1,4 @@
+import { NodeVM } from 'vm2';
 import type {
 	IExecuteFunctions,
 	IBinaryData,
@@ -5,8 +6,6 @@ import type {
 	GenericValue,
 } from 'n8n-workflow';
 import { ApplicationError, NodeOperationError } from 'n8n-workflow';
-
-import { JsTaskRunnerSandbox } from '../../../Code/JsTaskRunnerSandbox';
 
 export const prepareFieldsArray = (fields: string | string[], fieldName = 'Fields') => {
 	if (typeof fields === 'string') {
@@ -26,12 +25,12 @@ export const prepareFieldsArray = (fields: string | string[], fieldName = 'Field
 
 const returnRegExp = /\breturn\b/g;
 
-export async function sortByCode(
+export function sortByCode(
 	this: IExecuteFunctions,
 	items: INodeExecutionData[],
-): Promise<INodeExecutionData[]> {
-	const userCode = this.getNodeParameter('code', 0) as string;
-	if (!returnRegExp.test(userCode)) {
+): INodeExecutionData[] {
+	const code = this.getNodeParameter('code', 0) as string;
+	if (!returnRegExp.test(code)) {
 		throw new NodeOperationError(
 			this.getNode(),
 			"Sort code doesn't return. Please add a 'return' statement to your code",
@@ -39,12 +38,12 @@ export async function sortByCode(
 	}
 
 	const mode = this.getMode();
-	const chunkSize = undefined;
-	const sortCode = `return items.sort((a, b) => { ${userCode} })`;
-	const sandbox = new JsTaskRunnerSandbox(mode, this, chunkSize, { items });
-	const executionResult = await sandbox.runCode<INodeExecutionData[]>(sortCode);
+	const vm = new NodeVM({
+		console: mode === 'manual' ? 'redirect' : 'inherit',
+		sandbox: { items },
+	});
 
-	return executionResult;
+	return vm.run(`module.exports = items.sort((a, b) => { ${code} })`);
 }
 
 type PartialBinaryData = Omit<IBinaryData, 'data'>;

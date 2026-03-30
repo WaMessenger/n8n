@@ -1,0 +1,98 @@
+patch:
+  x-eov-operation-id: updateMember
+  x-eov-operation-handler: v1/handlers/members/members.handler
+  tags:
+    - Members
+  summary: Update member role
+  description: Update a member's role in a project
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Project ID
+      example: VmwOO9HeTEj20kxM
+    - name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: User ID
+      example: user-uuid-123
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            role:
+              type: integer
+              description: New role to assign (1=viewer, 2=editor, 3=admin)
+              enum: [1, 2, 3]
+              example: 3
+          required:
+            - role
+  responses:
+    '200':
+      description: Member updated successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              userId:
+                type: string
+              projectId:
+                type: string
+              role:
+                type: string
+              message:
+                type: string
+    '400':
+      $ref: '../../../../shared/spec/responses/badRequest.yml'
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'
+delete:
+  x-eov-operation-id: deleteMember
+  x-eov-operation-handler: v1/handlers/members/members.handler
+  tags:
+    - Members
+  summary: Remove member from project
+  description: Remove a user from a project
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Project ID
+      example: VmwOO9HeTEj20kxM
+    - name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: User ID
+      example: user-uuid-123
+  responses:
+    '200':
+      description: Member removed successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+              userId:
+                type: string
+              projectId:
+                type: string
+    '401':
+      $ref: '../../../../shared/spec/responses/unauthorized.yml'
+    '404':
+      $ref: '../../../../shared/spec/responses/notFound.yml'

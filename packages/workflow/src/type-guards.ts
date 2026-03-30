@@ -1,13 +1,11 @@
 import {
-	type AssignmentCollectionValue,
-	type AssignmentValue,
-	type FilterValue,
-	type INodeParameterResourceLocator,
 	type INodeProperties,
-	type INodePropertyCollection,
 	type INodePropertyOptions,
-	type NodeConnectionType,
+	type INodePropertyCollection,
+	type INodeParameterResourceLocator,
 	type ResourceMapperValue,
+	type FilterValue,
+	type NodeConnectionType,
 	nodeConnectionTypes,
 	type IBinaryData,
 } from './interfaces';
@@ -64,29 +62,6 @@ export const isResourceMapperValue = (value: unknown): value is ResourceMapperVa
 		'mappingMode' in value &&
 		'schema' in value &&
 		'value' in value
-	);
-};
-
-export const isAssignmentValue = (value: unknown): value is AssignmentValue => {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		'id' in value &&
-		typeof value.id === 'string' &&
-		'name' in value &&
-		typeof value.name === 'string' &&
-		'value' in value &&
-		(!('type' in value) || typeof value.type === 'string')
-	);
-};
-
-export const isAssignmentCollectionValue = (value: unknown): value is AssignmentCollectionValue => {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		'assignments' in value &&
-		Array.isArray(value.assignments) &&
-		value.assignments.every(isAssignmentValue)
 	);
 };
 

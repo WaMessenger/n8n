@@ -44,16 +44,14 @@ export class UserApiHelper {
 		const inviteData = await inviteResponse.json();
 		const { id, inviteAcceptUrl } = inviteData.data[0].user;
 
-		// Accept invitation (invite URL contains token, e.g. /signup?token=...)
+		// Accept invitation
 		const url = new URL(inviteAcceptUrl);
-		const token = url.searchParams.get('token');
-		if (!token) {
-			throw new TestError(`Invite URL has no token: ${inviteAcceptUrl}`);
-		}
+		const inviterId = url.searchParams.get('inviterId');
+		const inviteeId = url.searchParams.get('inviteeId');
 
-		const acceptResponse = await this.api.request.post('/rest/invitations/accept', {
+		const acceptResponse = await this.api.request.post(`/rest/invitations/${inviteeId}/accept`, {
 			data: {
-				token,
+				inviterId,
 				firstName: user.firstName,
 				lastName: user.lastName,
 				password: user.password,
@@ -64,6 +62,13 @@ export class UserApiHelper {
 		}
 
 		return { id, ...user };
+	}
+
+	/**
+	 * Delete a user
+	 */
+	async delete(userId: string): Promise<void> {
+		await this.api.request.delete(`/rest/users/${userId}`);
 	}
 
 	/**

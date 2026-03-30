@@ -3,14 +3,8 @@ import type { StoryFn } from '@storybook/vue3-vite';
 import N8nInfoTip from './InfoTip.vue';
 
 export default {
-	title: 'Core/InfoTip',
+	title: 'Atoms/InfoTip',
 	component: N8nInfoTip,
-
-	parameters: {
-		docs: {
-			description: { component: 'An inline helper text element for short contextual guidance.' },
-		},
-	},
 };
 
 const Template: StoryFn = (args, { argTypes }) => ({

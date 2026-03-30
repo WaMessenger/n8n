@@ -14,7 +14,7 @@ import {
 } from '../../shared/middlewares/global.middleware';
 import { encodeNextCursor } from '../../shared/services/pagination.service';
 
-export = {
+export default {
 	createTag: [
 		apiKeyHasScopeWithGlobalScopeFallback({ scope: 'tag:create' }),
 		async (req: TagRequest.Create, res: express.Response): Promise<express.Response> => {

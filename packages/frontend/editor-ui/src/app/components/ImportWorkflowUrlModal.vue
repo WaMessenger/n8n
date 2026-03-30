@@ -60,7 +60,7 @@ const focusInput = async () => {
 		<template #footer>
 			<div :class="$style.footer">
 				<N8nButton
-					variant="solid"
+					type="primary"
 					float="right"
 					:disabled="!url || !isValid"
 					data-test-id="confirm-workflow-import-url-button"
@@ -69,7 +69,7 @@ const focusInput = async () => {
 					{{ i18n.baseText('mainSidebar.prompt.import') }}
 				</N8nButton>
 				<N8nButton
-					variant="subtle"
+					type="secondary"
 					float="right"
 					data-test-id="cancel-workflow-import-url-button"
 					@click="closeModal"
@@ -90,9 +90,9 @@ const focusInput = async () => {
 	visibility: hidden;
 }
 .footer {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--spacing--2xs);
+	> * {
+		margin-left: var(--spacing--3xs);
+	}
 }
 .noScrollbar {
 	overflow: hidden;

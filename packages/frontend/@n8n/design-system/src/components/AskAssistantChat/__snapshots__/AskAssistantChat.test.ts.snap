@@ -26,23 +26,25 @@ exports[`AskAssistantChat > limits maximum input length when maxCharacterLength 
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -78,7 +80,6 @@ exports[`AskAssistantChat > limits maximum input length when maxCharacterLength 
         </div>
         
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -129,23 +130,25 @@ exports[`AskAssistantChat > renders chat with messages correctly 1`] = `
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -280,24 +283,34 @@ exports[`AskAssistantChat > renders chat with messages correctly 1`] = `
                         data-test-id="quick-replies"
                       >
                         <n8n-button-stub
-                          class=""
+                          active="false"
+                          block="false"
                           disabled="false"
-                          icononly="false"
+                          element="button"
+                          label=""
                           loading="false"
-                          size="xsmall"
-                          variant="subtle"
+                          outline="false"
+                          size="mini"
+                          square="false"
+                          text="false"
+                          type="secondary"
                         />
                       </div>
                       <div
                         data-test-id="quick-replies"
                       >
                         <n8n-button-stub
-                          class=""
+                          active="false"
+                          block="false"
                           disabled="false"
-                          icononly="false"
+                          element="button"
+                          label=""
                           loading="false"
-                          size="xsmall"
-                          variant="subtle"
+                          outline="false"
+                          size="mini"
+                          square="false"
+                          text="false"
+                          type="secondary"
                         />
                       </div>
                       
@@ -324,7 +337,6 @@ exports[`AskAssistantChat > renders chat with messages correctly 1`] = `
           
         </div>
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -375,23 +387,25 @@ exports[`AskAssistantChat > renders default placeholder chat correctly 1`] = `
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -427,7 +441,6 @@ exports[`AskAssistantChat > renders default placeholder chat correctly 1`] = `
         </div>
         
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -478,23 +491,25 @@ exports[`AskAssistantChat > renders end of session chat correctly 1`] = `
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -582,7 +597,6 @@ exports[`AskAssistantChat > renders end of session chat correctly 1`] = `
           
         </div>
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -633,23 +647,25 @@ exports[`AskAssistantChat > renders error message correctly with retry button 1`
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -718,7 +734,6 @@ exports[`AskAssistantChat > renders error message correctly with retry button 1`
           
         </div>
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -769,23 +784,25 @@ exports[`AskAssistantChat > renders message with code snippet 1`] = `
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -854,7 +871,6 @@ exports[`AskAssistantChat > renders message with code snippet 1`] = `
           
         </div>
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div
@@ -905,23 +921,25 @@ exports[`AskAssistantChat > renders streaming chat correctly 1`] = `
               text="assistantChat.aiAssistantLabel"
             />
           </div>
+          <span
+            class="betaTag"
+          >
+            assistantChat.aiAssistantBetaLabel
+          </span>
         </div>
         
         
       </div>
-      
-      
-      <n8n-icon-button-stub
-        aria-label="askAssistantChat.close"
-        class=""
+      <div
+        class="back"
         data-test-id="close-chat-button"
-        disabled="false"
-        icon="x"
-        icononly="true"
-        loading="false"
-        size="large"
-        variant="ghost"
-      />
+      >
+        <n8n-icon-stub
+          color="text-base"
+          icon="arrow-right"
+          spin="false"
+        />
+      </div>
     </div>
     <div
       class="body"
@@ -990,7 +1008,6 @@ exports[`AskAssistantChat > renders streaming chat correctly 1`] = `
           
         </div>
       </div>
-      <!--v-if-->
     </div>
     <!--v-if-->
     <div

@@ -4,17 +4,9 @@ import type { ComponentInstance } from 'vue';
 import N8nRecycleScroller from './RecycleScroller.vue';
 
 export default {
-	title: 'Core/RecycleScroller',
+	title: 'Atoms/RecycleScroller',
 	component: N8nRecycleScroller,
 	argTypes: {},
-
-	parameters: {
-		docs: {
-			description: {
-				component: 'A virtualized list container for efficiently rendering large datasets.',
-			},
-		},
-	},
 };
 
 const Template: StoryFn = (args) => ({

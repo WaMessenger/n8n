@@ -6,8 +6,7 @@ import { aiAssistantWorkflow } from './workflows/ai-assistant.workflow';
 describe('markdown-workflow.utils', () => {
 	describe('mermaidStringify', () => {
 		it('should convert a workflow with AI agent and tools to mermaid diagram', () => {
-			// includeNodeId: false maintains backwards compatibility with existing expected output
-			const result = mermaidStringify(aiAssistantWorkflow, { includeNodeId: false });
+			const result = mermaidStringify(aiAssistantWorkflow);
 			const expected = `\`\`\`mermaid
 flowchart TD
 %% # Try It Out! Launch Jackie—your personal AI assistant that handles voice & text via Telegram to manage your digital life. **To get started:** 1. **Connect all credentials** (Telegram, OpenAI, Gmail, etc.) 2. **Activate the workflow** and message your Telegram bot: • "What emails do I have today?" • "Show me my calendar for tomorrow" • "Craete new to-do item" • 🎤 Send voice messages for hands-free interaction ## Questions or Need Help? For setup assistance, customization, or workflow support, join my Skool community! ### [AI Automation Engineering Community](https://www.skool.com/ai-automation-engineering-3014) Happy learning! -- Derek Cheung
@@ -72,10 +71,7 @@ n6 --> n14
 		});
 
 		it('should convert a workflow with AI agent and tools to mermaid diagram without node parameters', () => {
-			const result = mermaidStringify(aiAssistantWorkflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(aiAssistantWorkflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -160,7 +156,7 @@ n6 --> n14
 				},
 			};
 
-			const result = mermaidStringify(workflow, { includeNodeId: false });
+			const result = mermaidStringify(workflow);
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -239,7 +235,7 @@ n1["Trigger"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, { includeNodeId: false });
+			const result = mermaidStringify(workflow);
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -338,10 +334,7 @@ n3 --> n5["Send Failure Email"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -415,10 +408,7 @@ n4 --> n5["End"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -455,7 +445,7 @@ n4["HTTP Request"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, { includeNodeId: false });
+			const result = mermaidStringify(workflow);
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -494,10 +484,7 @@ n1["Empty Node"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -550,10 +537,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -631,10 +615,7 @@ n1 --> n2["End"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -680,10 +661,7 @@ n2 --> n3{"Filter"}
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			const expected = `\`\`\`mermaid
 flowchart TD
@@ -739,10 +717,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			// Should contain dotted arrow with connection type for AI connections
 			expect(result).toContain('-.ai_languageModel.->');
@@ -783,10 +758,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			// Chat Model should appear in output
 			expect(result).toContain('Chat Model');
@@ -823,7 +795,6 @@ n1["Start"]
 			const result = mermaidStringify(workflow, {
 				includeNodeType: false,
 				includeNodeParameters: true,
-				includeNodeId: false,
 			});
 
 			// Should NOT contain node type comment
@@ -832,112 +803,6 @@ n1["Start"]
 			expect(result).toContain('Set Data');
 			// Should contain parameters since includeNodeParameters is true
 			expect(result).toContain('text');
-		});
-
-		it('should include node ID in comments when includeNodeId is true (default)', () => {
-			const workflow: WorkflowMetadata = {
-				templateId: 9010,
-				name: 'Node ID Test',
-				workflow: {
-					name: 'Node ID Test',
-					nodes: [
-						{
-							parameters: { text: 'hello' },
-							id: 'abc-123-def-456',
-							name: 'Set Data',
-							type: 'n8n-nodes-base.set',
-							position: [0, 0],
-							typeVersion: 1,
-						},
-						{
-							parameters: {},
-							id: 'xyz-789-uvw-012',
-							name: 'NoOp',
-							type: 'n8n-nodes-base.noOp',
-							position: [200, 0],
-							typeVersion: 1,
-						},
-					],
-					connections: {
-						// eslint-disable-next-line @typescript-eslint/naming-convention
-						'Set Data': {
-							main: [[{ node: 'NoOp', type: 'main', index: 0 }]],
-						},
-					},
-				},
-			};
-
-			// Default behavior (includeNodeId: true)
-			const result = mermaidStringify(workflow);
-
-			// Should contain node IDs in brackets in the comments
-			expect(result).toContain('[abc-123-def-456]');
-			expect(result).toContain('[xyz-789-uvw-012]');
-			// Should still contain node type
-			expect(result).toContain('n8n-nodes-base.set');
-			expect(result).toContain('n8n-nodes-base.noOp');
-		});
-
-		it('should exclude node ID from comments when includeNodeId is false', () => {
-			const workflow: WorkflowMetadata = {
-				templateId: 9011,
-				name: 'Node ID Excluded Test',
-				workflow: {
-					name: 'Node ID Excluded Test',
-					nodes: [
-						{
-							parameters: { text: 'hello' },
-							id: 'abc-123-def-456',
-							name: 'Set Data',
-							type: 'n8n-nodes-base.set',
-							position: [0, 0],
-							typeVersion: 1,
-						},
-					],
-					connections: {},
-				},
-			};
-
-			const result = mermaidStringify(workflow, { includeNodeId: false });
-
-			// Should NOT contain node ID
-			expect(result).not.toContain('[abc-123-def-456]');
-			// Should still contain node type
-			expect(result).toContain('n8n-nodes-base.set');
-		});
-
-		it('should include node ID even when includeNodeType and includeNodeParameters are false', () => {
-			const workflow: WorkflowMetadata = {
-				templateId: 9012,
-				name: 'Node ID Only Test',
-				workflow: {
-					name: 'Node ID Only Test',
-					nodes: [
-						{
-							parameters: { text: 'hello' },
-							id: 'abc-123-def-456',
-							name: 'Set Data',
-							type: 'n8n-nodes-base.set',
-							position: [0, 0],
-							typeVersion: 1,
-						},
-					],
-					connections: {},
-				},
-			};
-
-			const result = mermaidStringify(workflow, {
-				includeNodeId: true,
-				includeNodeType: false,
-				includeNodeParameters: false,
-			});
-
-			// Should contain node ID in brackets
-			expect(result).toContain('[abc-123-def-456]');
-			// Should NOT contain node type
-			expect(result).not.toContain('n8n-nodes-base.set');
-			// Should NOT contain parameters
-			expect(result).not.toContain('text');
 		});
 
 		it('should handle cyclic workflows without infinite loops', () => {
@@ -992,10 +857,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			// Should complete without hanging
 			expect(result).toContain('```mermaid');
@@ -1037,10 +899,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			// Agent should still be rendered
 			expect(result).toContain('Lonely Agent');
@@ -1126,10 +985,7 @@ n1["Start"]
 				},
 			};
 
-			const result = mermaidStringify(workflow, {
-				includeNodeParameters: false,
-				includeNodeId: false,
-			});
+			const result = mermaidStringify(workflow, { includeNodeParameters: false });
 
 			// Should have two subgraphs
 			expect(result).toContain('subgraph sg1["## Input Section"]');

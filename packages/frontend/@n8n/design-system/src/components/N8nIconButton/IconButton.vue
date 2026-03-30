@@ -3,14 +3,17 @@ import type { IconButtonProps } from '../../types/button';
 import N8nButton from '../N8nButton';
 
 defineOptions({ name: 'N8nIconButton' });
-const props = withDefaults(defineProps<IconButtonProps>(), {
+withDefaults(defineProps<IconButtonProps>(), {
+	type: 'primary',
 	size: 'medium',
 	loading: false,
+	outline: false,
+	text: false,
 	disabled: false,
-	iconOnly: true,
+	active: false,
 });
 </script>
 
 <template>
-	<N8nButton v-bind="{ ...$attrs, ...props }" />
+	<N8nButton square v-bind="{ ...$attrs, ...$props }" />
 </template>

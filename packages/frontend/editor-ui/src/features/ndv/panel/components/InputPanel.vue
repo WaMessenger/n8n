@@ -1,19 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from '@n8n/i18n';
-import { useInjectWorkflowId } from '@/app/composables/useInjectWorkflowId';
 import { useTelemetry } from '@/app/composables/useTelemetry';
-import {
-	CRON_NODE_TYPE,
-	INTERVAL_NODE_TYPE,
-	MANUAL_TRIGGER_NODE_TYPE,
-	WORKFLOW_SETTINGS_MODAL_KEY,
-} from '@/app/constants';
-import { useUIStore } from '@/app/stores/ui.store';
+import { CRON_NODE_TYPE, INTERVAL_NODE_TYPE, MANUAL_TRIGGER_NODE_TYPE } from '@/app/constants';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
 import { waitingNodeTooltip } from '@/features/execution/executions/executions.utils';
-import { useExecutionRedaction } from '@/features/execution/executions/composables/useExecutionRedaction';
 import uniqBy from 'lodash/uniqBy';
 import {
 	type INodeInputConfiguration,
@@ -27,7 +18,6 @@ import { computed, ref, watch } from 'vue';
 import InputNodeSelect from './InputNodeSelect.vue';
 import NodeExecuteButton from '@/app/components/NodeExecuteButton.vue';
 import NDVEmptyState from './NDVEmptyState.vue';
-import RedactedDataState from './RedactedDataState.vue';
 import RunData from '@/features/ndv/runData/components/RunData.vue';
 import WireMeUp from './WireMeUp.vue';
 import { type IRunDataDisplayMode } from '@/Interface';
@@ -89,7 +79,6 @@ const emit = defineEmits<{
 	changeInputNode: [nodeName: string, index: number];
 	execute: [];
 	activatePane: [];
-	openSettings: [];
 	displayModeChange: [IRunDataDisplayMode];
 }>();
 
@@ -106,23 +95,13 @@ const inputModes = [
 	{ value: 'debugging', label: i18n.baseText('ndv.input.fromAI') },
 ];
 
-const workflowId = useInjectWorkflowId();
 const nodeTypesStore = useNodeTypesStore();
 const workflowsStore = useWorkflowsStore();
-const workflowDocumentStore = injectWorkflowDocumentStore();
 const workflowState = injectWorkflowState();
 const router = useRouter();
 const { runWorkflow } = useRunWorkflow({ router });
-const { canReveal, isDynamicCredentials, revealData } = useExecutionRedaction();
-const uiStore = useUIStore();
 
-const openWorkflowSettings = () => {
-	uiStore.openModal(WORKFLOW_SETTINGS_MODAL_KEY);
-};
-
-const activeNode = computed(
-	() => workflowDocumentStore?.value?.getNodeByName(props.activeNodeName) ?? null,
-);
+const activeNode = computed(() => workflowsStore.getNodeByName(props.activeNodeName));
 
 const rootNode = computed(() => {
 	if (!activeNode.value) return null;
@@ -224,7 +203,7 @@ const currentNode = computed(() => {
 	if (isActiveNodeConfig.value) {
 		// if we're mapping node we want to show the output of the mapped node
 		if (mappedNode.value) {
-			return workflowDocumentStore?.value?.getNodeByName(mappedNode.value) ?? null;
+			return workflowsStore.getNodeByName(mappedNode.value);
 		}
 
 		// in debugging mode data does get set manually and is only for debugging
@@ -232,7 +211,7 @@ const currentNode = computed(() => {
 		return activeNode.value;
 	}
 
-	return workflowDocumentStore?.value?.getNodeByName(props.currentNodeName ?? '') ?? null;
+	return workflowsStore.getNodeByName(props.currentNodeName ?? '');
 });
 
 const connectedCurrentNodeOutputs = computed(() => {
@@ -264,15 +243,9 @@ const activeNodeType = computed(() => {
 
 const waitingMessage = computed(() => {
 	const parentNode = parentNodes.value[0];
-	if (!parentNode) return '';
-
-	const runData = workflowsStore.getWorkflowExecution?.data?.resultData?.runData;
-	const parentRunData = runData?.[parentNode.name]?.[0];
-
-	return waitingNodeTooltip(
-		workflowDocumentStore?.value?.getNodeByName(parentNode.name) ?? null,
-		props.workflowObject,
-		parentRunData?.metadata,
+	return (
+		parentNode &&
+		waitingNodeTooltip(workflowsStore.getNodeByName(parentNode.name), props.workflowObject)
 	);
 });
 
@@ -341,7 +314,7 @@ function onNodeExecute() {
 	if (activeNode.value) {
 		telemetry.track('User clicked ndv button', {
 			node_type: activeNode.value.type,
-			workflow_id: workflowId.value,
+			workflow_id: workflowsStore.workflowId,
 			push_ref: props.pushRef,
 			pane: 'input',
 			type: 'executePrevious',
@@ -387,7 +360,7 @@ function onConnectionHelpClick() {
 	if (activeNode.value) {
 		telemetry.track('User clicked ndv link', {
 			node_type: activeNode.value.type,
-			workflow_id: workflowId.value,
+			workflow_id: workflowsStore.workflowId,
 			push_ref: props.pushRef,
 			pane: 'input',
 			type: 'not-connected-help',
@@ -678,26 +651,6 @@ function handleChangeCollapsingColumn(columnName: string | null) {
 			<NDVEmptyState :title="i18n.baseText('executionDetails.executionFailed.recoveredNodeTitle')">
 				{{ i18n.baseText('executionDetails.executionFailed.recoveredNodeMessage') }}
 			</NDVEmptyState>
-		</template>
-
-		<template #data-redacted>
-			<RedactedDataState
-				:title="i18n.baseText('ndv.input.redacted.title')"
-				:is-dynamic-credentials="isDynamicCredentials"
-				:can-reveal="canReveal"
-				@open-settings="openWorkflowSettings"
-				@reveal="revealData"
-			/>
-		</template>
-
-		<template #redacted-error>
-			<RedactedDataState
-				:title="i18n.baseText('ndv.input.redacted.title')"
-				:is-dynamic-credentials="isDynamicCredentials"
-				:can-reveal="canReveal"
-				@open-settings="openWorkflowSettings"
-				@reveal="revealData"
-			/>
 		</template>
 	</RunData>
 </template>

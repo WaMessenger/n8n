@@ -9,7 +9,7 @@ import type {
 export class OpenAiApi implements ICredentialType {
 	name = 'openAiApi';
 
-	displayName = 'OpenAI';
+	displayName = 'OpenAi';
 
 	documentationUrl = 'openai';
 

@@ -449,14 +449,14 @@ export const STRING_SECTIONS: Record<string, CompletionSection> = {
 };
 
 export const VARIABLE_SECTIONS: Record<string, CompletionSection> = {
-	project: {
+	project: withSectionHeader({
 		name: i18n.baseText('codeNodeEditor.completer.section.variable.project'),
 		rank: 1,
-	},
-	global: {
+	}),
+	global: withSectionHeader({
 		name: i18n.baseText('codeNodeEditor.completer.section.variable.global'),
 		rank: 2,
-	},
+	}),
 };
 
 export const TARGET_NODE_PARAMETER_FACET = Facet.define<

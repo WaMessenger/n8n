@@ -729,7 +729,6 @@ describe('useAgGrid', () => {
 				api: mockGridApi as GridApi,
 				column: mockColumn,
 				rowIndex: 0,
-				node: { rowPinned: null },
 			} as unknown as CellClickedEvent;
 
 			onCellClicked(click);
@@ -755,7 +754,6 @@ describe('useAgGrid', () => {
 				api: mockGridApi as GridApi,
 				column: mockColumn,
 				rowIndex: 0,
-				node: { rowPinned: null },
 			} as unknown as CellClickedEvent;
 
 			onCellClicked(event);
@@ -779,31 +777,8 @@ describe('useAgGrid', () => {
 				api: mockGridApi as GridApi,
 				column: mockColumn,
 				rowIndex: 0,
-				node: { rowPinned: null },
 			} as unknown as CellClickedEvent;
 
-			onCellClicked(event);
-
-			expect(mockGridApi.startEditingCell).not.toHaveBeenCalled();
-		});
-
-		it('should not start editing when clicking a pinned row cell', () => {
-			const { onGridReady, onCellClicked } = createComposable();
-			onGridReady({ api: mockGridApi as GridApi } as GridReadyEvent);
-
-			const mockColumn = {
-				getColId: () => 'name',
-				getColDef: () => ({ editable: true }),
-			} as unknown as Column;
-
-			const event = {
-				api: mockGridApi as GridApi,
-				column: mockColumn,
-				rowIndex: 0,
-				node: { rowPinned: 'bottom' },
-			} as unknown as CellClickedEvent;
-
-			onCellClicked(event);
 			onCellClicked(event);
 
 			expect(mockGridApi.startEditingCell).not.toHaveBeenCalled();
@@ -824,7 +799,6 @@ describe('useAgGrid', () => {
 				api: mockGridApi as GridApi,
 				column: mockColumn,
 				rowIndex: 0,
-				node: { rowPinned: null },
 			} as unknown as CellClickedEvent;
 
 			onCellClicked(event);

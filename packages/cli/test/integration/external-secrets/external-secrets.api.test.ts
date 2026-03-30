@@ -1,10 +1,10 @@
 import { LicenseState } from '@n8n/backend-common';
-import { mockInstance, mockLogger } from '@n8n/backend-test-utils';
-import { SecretsProviderConnectionRepository } from '@n8n/db';
+import { mockLogger, mockInstance } from '@n8n/backend-test-utils';
 import { Container } from '@n8n/di';
 import { mock } from 'jest-mock-extended';
-import { Cipher } from 'n8n-core';
-import { CREDENTIAL_BLANKING_VALUE, type IDataObject } from 'n8n-workflow';
+import type { IDataObject } from 'n8n-workflow';
+
+import { CREDENTIAL_BLANKING_VALUE } from '@/constants';
 import type { EventService } from '@/events/event.service';
 import { ExternalSecretsManager } from '@/modules/external-secrets.ee/external-secrets-manager.ee';
 import { ExternalSecretsProviders } from '@/modules/external-secrets.ee/external-secrets-providers.ee';
@@ -70,8 +70,6 @@ const resetManager = async () => {
 	const providerLifecycle = Container.get(ExternalSecretsProviderLifecycle);
 	const retryManager = Container.get(ExternalSecretsRetryManager);
 	const secretsCache = Container.get(ExternalSecretsSecretsCache);
-	const secretsProviderConnectionRepository = Container.get(SecretsProviderConnectionRepository);
-	const cipher = Container.get(Cipher);
 
 	Container.set(
 		ExternalSecretsManager,
@@ -86,8 +84,6 @@ const resetManager = async () => {
 			providerLifecycle,
 			retryManager,
 			secretsCache,
-			secretsProviderConnectionRepository,
-			cipher,
 		),
 	);
 
@@ -134,15 +130,11 @@ beforeAll(async () => {
 
 	// Get all service dependencies from Container
 	const config = Container.get(ExternalSecretsConfig);
-	config.externalSecretsForProjects = false;
-	config.externalSecretsMultipleConnections = false;
 	const settingsStore = Container.get(ExternalSecretsSettingsStore);
 	const providerRegistry = Container.get(ExternalSecretsProviderRegistry);
 	const providerLifecycle = Container.get(ExternalSecretsProviderLifecycle);
 	const retryManager = Container.get(ExternalSecretsRetryManager);
 	const secretsCache = Container.get(ExternalSecretsSecretsCache);
-	const secretsProviderConnectionRepository = Container.get(SecretsProviderConnectionRepository);
-	const cipher = Container.get(Cipher);
 
 	Container.set(
 		ExternalSecretsManager,
@@ -157,8 +149,6 @@ beforeAll(async () => {
 			providerLifecycle,
 			retryManager,
 			secretsCache,
-			secretsProviderConnectionRepository,
-			cipher,
 		),
 	);
 });

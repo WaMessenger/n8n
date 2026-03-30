@@ -41,10 +41,6 @@ function createUserMessage(text: string, files: File[] = []): ChatMessage {
 function processMessageResponse(response: SendMessageResponse): string {
 	let textMessage = response.output ?? response.text ?? response.message ?? '';
 
-	if (typeof textMessage === 'object' && textMessage.type && textMessage.type === 'text') {
-		return textMessage.text;
-	}
-
 	if (textMessage === '' && Object.keys(response).length > 0) {
 		try {
 			textMessage = JSON.stringify(response, null, 2);
@@ -53,7 +49,7 @@ function processMessageResponse(response: SendMessageResponse): string {
 		}
 	}
 
-	return textMessage as string;
+	return textMessage;
 }
 
 interface EmptyStreamConfig {
@@ -119,7 +115,6 @@ interface StreamingMessageConfig {
 	messages: Ref<ChatMessage[]>;
 	receivedMessage: Ref<ChatMessageText | null>;
 	streamingManager: StreamingMessageManager;
-	blockUserInput: Ref<boolean>;
 }
 
 /**
@@ -127,17 +122,8 @@ interface StreamingMessageConfig {
  * Sets up streaming event handlers and processes the response chunks
  * @param config - Configuration object for streaming message handling
  */
-async function handleStreamingMessage(config: StreamingMessageConfig): Promise<boolean> {
-	const {
-		text,
-		files,
-		sessionId,
-		options,
-		messages,
-		receivedMessage,
-		streamingManager,
-		blockUserInput,
-	} = config;
+async function handleStreamingMessage(config: StreamingMessageConfig): Promise<void> {
+	const { text, files, sessionId, options, messages, receivedMessage, streamingManager } = config;
 
 	const handlers: api.StreamingEventHandlers = {
 		onChunk: (chunk: string, nodeId?: string, runIndex?: number) => {
@@ -146,18 +132,8 @@ async function handleStreamingMessage(config: StreamingMessageConfig): Promise<b
 		onBeginMessage: (nodeId: string, runIndex?: number) => {
 			handleNodeStart(nodeId, streamingManager, runIndex);
 		},
-		onEndMessage: async (nodeId: string, runIndex?: number) => {
-			const shouldBlock = await handleNodeComplete(
-				nodeId,
-				streamingManager,
-				runIndex,
-				text,
-				options,
-				messages,
-			);
-			if (shouldBlock) {
-				blockUserInput.value = true;
-			}
+		onEndMessage: (nodeId: string, runIndex?: number) => {
+			handleNodeComplete(nodeId, streamingManager, runIndex);
 		},
 	};
 
@@ -173,8 +149,6 @@ async function handleStreamingMessage(config: StreamingMessageConfig): Promise<b
 	if (!hasReceivedChunks) {
 		handleEmptyStreamResponse({ receivedMessage, messages });
 	}
-
-	return hasReceivedChunks;
 }
 
 interface NonStreamingMessageConfig {
@@ -203,7 +177,7 @@ async function handleNonStreamingMessage(
 
 	const receivedMessage = createBotMessage();
 	receivedMessage.text = processMessageResponse(sendMessageResponse);
-	return { response: sendMessageResponse, botMessage: receivedMessage };
+	return { botMessage: receivedMessage };
 }
 
 export const ChatPlugin: Plugin<ChatOptions> = {
@@ -240,13 +214,8 @@ export const ChatPlugin: Plugin<ChatOptions> = {
 			const streamingManager = new StreamingMessageManager();
 
 			try {
-				// Call beforeMessageSent handler if provided
-				if (options.beforeMessageSent) {
-					await options.beforeMessageSent(text);
-				}
-
 				if (options?.enableStreaming) {
-					const hasReceivedChunks = await handleStreamingMessage({
+					await handleStreamingMessage({
 						text,
 						files,
 						sessionId: currentSessionId.value as string,
@@ -254,16 +223,7 @@ export const ChatPlugin: Plugin<ChatOptions> = {
 						messages,
 						receivedMessage,
 						streamingManager,
-						blockUserInput,
 					});
-
-					// Call afterMessageSent handler if provided
-					if (options.afterMessageSent) {
-						await options.afterMessageSent(text, {
-							hasReceivedChunks,
-							message: receivedMessage.value ?? '',
-						});
-					}
 				} else {
 					const result = await handleNonStreamingMessage({
 						text,
@@ -280,10 +240,6 @@ export const ChatPlugin: Plugin<ChatOptions> = {
 					if (result.botMessage) {
 						receivedMessage.value = result.botMessage;
 						messages.value.push(result.botMessage);
-					}
-
-					if (options.afterMessageSent) {
-						await options.afterMessageSent(text, result.response);
 					}
 				}
 			} catch (error) {
@@ -304,12 +260,11 @@ export const ChatPlugin: Plugin<ChatOptions> = {
 				return;
 			}
 
-			// Use provided sessionId if available, otherwise check localStorage or generate new one
-			let sessionId = options.sessionId ?? localStorage.getItem(localStorageSessionIdKey);
+			const existingSessionId = localStorage.getItem(localStorageSessionIdKey);
+			const sessionId = existingSessionId ?? uuidv4();
 
 			// Save to localStorage if it was newly generated
-			if (!sessionId) {
-				sessionId = uuidv4();
+			if (!existingSessionId) {
 				localStorage.setItem(localStorageSessionIdKey, sessionId);
 			}
 
@@ -324,25 +279,21 @@ export const ChatPlugin: Plugin<ChatOptions> = {
 			// Always set currentSessionId to preserve manually set sessionIds
 			currentSessionId.value = sessionId;
 
-			// Store the sessionId in localStorage for future use
-			localStorage.setItem(localStorageSessionIdKey, sessionId);
-
 			return sessionId;
 		}
 
 		// eslint-disable-next-line @typescript-eslint/require-await
 		async function startNewSession() {
-			// Use provided sessionId if available, otherwise generate new one
 			const existingSessionId = localStorage.getItem(localStorageSessionIdKey);
 
 			// Only preserve existing sessionId if loadPreviousSession is enabled
 			// When loadPreviousSession is false, always generate a new session
-			if (existingSessionId && options.loadPreviousSession && !options.sessionId) {
+			if (existingSessionId && options.loadPreviousSession) {
 				// Preserve existing sessionId (e.g., manually set by user)
 				currentSessionId.value = existingSessionId;
 			} else {
-				currentSessionId.value = options.sessionId ?? uuidv4();
 				// Generate new UUID and save to localStorage
+				currentSessionId.value = uuidv4();
 				localStorage.setItem(localStorageSessionIdKey, currentSessionId.value);
 			}
 		}

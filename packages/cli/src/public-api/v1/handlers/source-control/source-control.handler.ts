@@ -15,7 +15,7 @@ import { EventService } from '@/events/event.service';
 
 import { apiKeyHasScopeWithGlobalScopeFallback } from '../../shared/middlewares/global.middleware';
 
-export = {
+export default {
 	pull: [
 		apiKeyHasScopeWithGlobalScopeFallback({ scope: 'sourceControl:pull' }),
 		async (

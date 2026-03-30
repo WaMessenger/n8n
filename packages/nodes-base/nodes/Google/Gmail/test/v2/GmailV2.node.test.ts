@@ -28,6 +28,9 @@ describe('Test Gmail Node v2', () => {
 					includeSpamTrash: 'true',
 					labelIds: 'CHAT',
 					q: 'test from:Test Sender after:1734393600 before:1735171200',
+					readStatus: 'both',
+					dataPropertyAttachmentsPrefixName: 'attachment_',
+					downloadAttachments: 'true',
 					maxResults: '2',
 				})
 				.reply(200, { messages });
@@ -45,6 +48,9 @@ describe('Test Gmail Node v2', () => {
 					includeSpamTrash: 'true',
 					labelIds: 'CHAT',
 					q: 'test from:Test Sender after:1734393600 before:1735171200',
+					readStatus: 'both',
+					dataPropertyAttachmentsPrefixName: 'attachment_',
+					downloadAttachments: 'true',
 					maxResults: '2',
 					format: 'raw',
 				})
@@ -58,6 +64,9 @@ describe('Test Gmail Node v2', () => {
 					includeSpamTrash: 'true',
 					labelIds: 'CHAT',
 					q: 'test from:Test Sender after:1734393600 before:1735171200',
+					readStatus: 'both',
+					dataPropertyAttachmentsPrefixName: 'attachment_',
+					downloadAttachments: 'true',
 					maxResults: '2',
 					format: 'raw',
 				})

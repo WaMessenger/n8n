@@ -9,44 +9,34 @@ import type {
 import { useI18n } from '@n8n/i18n';
 import type { IUser } from 'n8n-workflow';
 
-import { N8nActionToggle, N8nIconButton, N8nTooltip, N8nText } from '@n8n/design-system';
+import { N8nActionToggle, N8nTooltip, N8nText } from '@n8n/design-system';
 import {
 	getLastPublishedVersion,
 	formatTimestamp,
-	getVersionLabel,
+	generateVersionName,
 } from '@/features/workflows/workflowHistory/utils';
 import { useUsersStore } from '@/features/settings/users/users.store';
-import type {
-	WorkflowHistoryAction,
-	WorkflowHistoryVersionStatus,
-} from '@/features/workflows/workflowHistory/types';
-import WorkflowVersionStatusIndicator from './WorkflowVersionStatusIndicator.vue';
-import WorkflowHistoryPublishedTooltip from './WorkflowHistoryPublishedTooltip.vue';
+import type { WorkflowHistoryAction } from '@/features/workflows/workflowHistory/types';
 
 const props = withDefaults(
 	defineProps<{
 		item: WorkflowHistory;
 		index: number;
-		compareWith?: { name: string; versionId: WorkflowVersionId } | null;
 		actions: Array<UserAction<IUser>>;
 		isSelected?: boolean;
-		isPublished?: boolean;
+		isVersionActive?: boolean;
 		isGrouped?: boolean;
-		isWorkflowDiffsEnabled?: boolean;
 	}>(),
 	{
-		compareWith: null,
 		isSelected: false,
-		isPublished: false,
+		isVersionActive: false,
 		isGrouped: false,
-		isWorkflowDiffsEnabled: false,
 	},
 );
 const emit = defineEmits<{
 	action: [value: WorkflowHistoryAction];
 	preview: [value: { event: MouseEvent; id: WorkflowVersionId }];
 	mounted: [value: { index: number; offsetTop: number; isSelected: boolean }];
-	compare: [value: { id: WorkflowVersionId }];
 }>();
 
 const i18n = useI18n();
@@ -54,38 +44,57 @@ const usersStore = useUsersStore();
 
 const actionsVisible = ref(false);
 const itemElement = ref<HTMLElement | null>(null);
+const authorElement = ref<InstanceType<typeof N8nText> | null>(null);
+const isAuthorElementTruncated = ref(false);
+
+const checkAuthorTruncation = () => {
+	const el = authorElement.value?.$el;
+	if (el instanceof HTMLElement) {
+		isAuthorElementTruncated.value = el.scrollWidth > el.clientWidth;
+	}
+};
 
 const formattedCreatedAt = computed<string>(() => {
 	const { date, time } = formatTimestamp(props.item.createdAt);
 	return i18n.baseText('workflowHistory.item.createdAt', { interpolate: { date, time } });
 });
 
-const authorLabel = computed<string>(() => {
+const authors = computed<{ size: number; label: string }>(() => {
 	const allAuthors = props.item.authors.split(', ');
-	let displayLabel = allAuthors[0];
+	let label = allAuthors[0];
 
 	if (allAuthors.length > 1) {
-		displayLabel = `${displayLabel} + ${allAuthors.length - 1}`;
+		label = `${label} + ${allAuthors.length - 1}`;
 	}
 
-	return displayLabel;
+	return {
+		size: allAuthors.length,
+		label,
+	};
 });
 
 const versionName = computed(() => {
-	const currentVersionId = props.index === 0 ? props.item.versionId : undefined;
-
-	return getVersionLabel({
-		workflowHistory: props.item,
-		currentVersionId,
-	});
+	if (props.item.name) {
+		return props.item.name;
+	}
+	return props.isVersionActive ? generateVersionName(props.item.versionId) : '';
 });
 
-const versionStatus = computed<WorkflowHistoryVersionStatus>(() => {
-	if (props.isPublished) {
-		return 'published';
+const lastPublishInfo = computed(() => {
+	if (!props.isVersionActive) {
+		return null;
 	}
 
-	return props.index === 0 ? 'latest' : 'default';
+	const lastPublishedByUser = getLastPublishedVersion(props.item.workflowPublishHistory);
+	if (!lastPublishedByUser) {
+		return null;
+	}
+	return lastPublishedByUser;
+});
+
+const versionPublishInfo = computed(() => {
+	const publishInfo = getLastPublishedVersion(props.item.workflowPublishHistory);
+	return publishInfo;
 });
 
 const getPublishedUserName = (userId: string | undefined | null) => {
@@ -96,42 +105,70 @@ const getPublishedUserName = (userId: string | undefined | null) => {
 	return user?.fullName ?? user?.email ?? null;
 };
 
-const wrapperProps = computed(() => {
-	const lastPublishedVersion = getLastPublishedVersion(props.item.workflowPublishHistory);
-	if (!lastPublishedVersion) {
+const mainTooltipContent = computed(() => {
+	if (props.isGrouped) {
 		return null;
 	}
 
-	const publishedBy = getPublishedUserName(lastPublishedVersion.userId);
-	return {
-		label: versionName.value,
-		status: versionStatus.value,
-		publishInfo: {
-			publishedBy,
-			publishedAt: lastPublishedVersion.createdAt,
-			isCurrentlyPublished: props.isPublished,
-		},
-	};
+	if (props.isVersionActive) {
+		const hasUser = !!getPublishedUserName(lastPublishInfo.value?.userId);
+		return hasUser
+			? i18n.baseText('workflowHistory.item.publishedBy')
+			: i18n.baseText('workflowHistory.item.active');
+	}
+
+	if (props.index === 0 && !props.isVersionActive) {
+		return i18n.baseText('workflowHistory.item.currentChanges');
+	}
+
+	if (versionPublishInfo.value) {
+		const hasUser = !!getPublishedUserName(versionPublishInfo.value?.userId);
+		return hasUser
+			? i18n.baseText('workflowHistory.item.publishedBy')
+			: i18n.baseText('workflowHistory.item.active');
+	}
+
+	return formattedCreatedAt.value;
 });
 
-const isCompareDisabled = computed(() => !props.compareWith?.versionId);
-
-const compareTooltipLines = computed(() => {
-	if (!props.compareWith?.name) {
+const mainTooltipDate = computed(() => {
+	if (props.isGrouped) {
 		return null;
 	}
 
-	const compareName = props.isSelected ? versionName.value : props.compareWith.name;
-	const withName = props.isSelected ? props.compareWith.name : versionName.value;
+	if (props.isVersionActive && lastPublishInfo.value) {
+		return lastPublishInfo.value.createdAt;
+	}
 
-	return {
-		compareLine: i18n.baseText('workflowHistory.item.compareTooltip.compareLine', {
-			interpolate: { name: compareName },
-		}),
-		withLine: i18n.baseText('workflowHistory.item.compareTooltip.withLine', {
-			interpolate: { name: withName },
-		}),
-	};
+	if (versionPublishInfo.value) {
+		return versionPublishInfo.value.createdAt;
+	}
+
+	return null;
+});
+
+const mainTooltipUser = computed(() => {
+	if (props.isGrouped) {
+		return null;
+	}
+
+	if (props.isVersionActive && lastPublishInfo.value) {
+		return getPublishedUserName(lastPublishInfo.value.userId);
+	}
+
+	if (versionPublishInfo.value) {
+		return getPublishedUserName(versionPublishInfo.value.userId);
+	}
+
+	return null;
+});
+
+const mainTooltipFormattedDate = computed(() => {
+	if (!mainTooltipDate.value) {
+		return null;
+	}
+	const { date, time } = formatTimestamp(mainTooltipDate.value);
+	return i18n.baseText('workflowHistory.item.createdAt', { interpolate: { date, time } });
 });
 
 const onAction = (value: string) => {
@@ -155,26 +192,32 @@ const onItemClick = (event: MouseEvent) => {
 	emit('preview', { event, id: props.item.versionId });
 };
 
-const onCompareClick = () => {
-	if (!props.compareWith?.versionId) {
-		return;
-	}
-	emit('compare', { id: props.compareWith.versionId });
-};
-
 onMounted(() => {
 	emit('mounted', {
 		index: props.index,
 		offsetTop: itemElement.value?.offsetTop ?? 0,
 		isSelected: props.isSelected,
 	});
+	checkAuthorTruncation();
 });
 </script>
 <template>
-	<component
-		:is="wrapperProps ? WorkflowHistoryPublishedTooltip : 'span'"
-		v-bind="wrapperProps ?? {}"
-	>
+	<N8nTooltip placement="left" :disabled="!mainTooltipContent" :show-after="300">
+		<template #content>
+			<div v-if="props.index === 0 && !props.isVersionActive">
+				{{ mainTooltipContent }}
+			</div>
+			<div v-else>
+				{{ mainTooltipContent }}
+				<template v-if="mainTooltipUser">
+					{{ mainTooltipUser }}
+				</template>
+				<template v-if="mainTooltipFormattedDate">
+					<template v-if="mainTooltipUser">, </template>
+					{{ mainTooltipFormattedDate }}
+				</template>
+			</div>
+		</template>
 		<li
 			ref="itemElement"
 			data-test-id="workflow-history-list-item"
@@ -184,58 +227,73 @@ onMounted(() => {
 				[$style.selected]: props.isSelected,
 				[$style.actionsVisible]: actionsVisible,
 				[$style.grouped]: props.isGrouped,
-				[$style.firstItem]: props.index === 0,
 			}"
 			@click="onItemClick"
 		>
 			<!-- Timeline column -->
 			<span :class="$style.timelineColumn">
 				<template v-if="!props.isGrouped">
-					<WorkflowVersionStatusIndicator :status="versionStatus" />
+					<span
+						v-if="props.isVersionActive"
+						:class="[$style.timelineDot, $style.timelineDotPublished]"
+					/>
+					<span
+						v-else-if="props.index === 0 && !props.isVersionActive"
+						:class="[$style.timelineDot, $style.timelineDotLatest]"
+					/>
+					<span v-else :class="[$style.timelineDot, $style.timelineDotDefault]" />
 				</template>
 				<span v-else :class="$style.timelineLine" />
 			</span>
 
 			<div :class="$style.wrapper">
 				<div :class="$style.content">
-					<div :class="$style.mainRow">
-						<N8nText size="small" :bold="true" color="text-dark" :class="$style.mainLine">
-							{{ versionName }}
-							<template v-if="props.isPublished">
-								({{ i18n.baseText('workflowHistory.item.active') }})
-							</template>
-						</N8nText>
-					</div>
-					<div :class="$style.metaRow">
-						<N8nText size="small" color="text-base" :class="$style.metaAuthor">
-							{{ authorLabel }},
-						</N8nText>
-						<N8nText tag="time" size="small" color="text-base" :class="$style.metaTime">
+					<!-- Named version: show name on first row, author + time on second -->
+					<template v-if="versionName">
+						<div :class="$style.mainRow">
+							<N8nText size="small" :bold="true" color="text-dark" :class="$style.mainLine">
+								{{ versionName }}
+							</N8nText>
+						</div>
+						<div :class="$style.metaRow">
+							<N8nTooltip
+								placement="right-end"
+								:disabled="!isAuthorElementTruncated"
+								:show-after="300"
+							>
+								<template #content>{{ props.item.authors }}</template>
+								<N8nText
+									ref="authorElement"
+									size="small"
+									color="text-base"
+									:class="$style.metaItem"
+								>
+									{{ authors.label }},
+								</N8nText>
+							</N8nTooltip>
+							<N8nText tag="time" size="small" color="text-base" :class="$style.metaItem">
+								{{ formattedCreatedAt }}
+							</N8nText>
+						</div>
+					</template>
+					<!-- Unnamed version: show author and time on single row -->
+					<div v-else :class="$style.unnamedRow">
+						<N8nTooltip placement="right-end" :disabled="!isAuthorElementTruncated">
+							<template #content>{{ props.item.authors }}</template>
+							<N8nText
+								ref="authorElement"
+								size="small"
+								color="text-base"
+								:class="$style.unnamedAuthor"
+							>
+								{{ authors.label }},
+							</N8nText>
+						</N8nTooltip>
+						<N8nText tag="time" size="small" color="text-base" :class="$style.unnamedTime">
 							{{ formattedCreatedAt }}
 						</N8nText>
 					</div>
 				</div>
-				<N8nTooltip
-					v-if="props.isWorkflowDiffsEnabled"
-					:disabled="isCompareDisabled"
-					placement="top"
-					:content-class="$style.compareTooltipContent"
-				>
-					<template v-if="compareTooltipLines" #content>
-						<div :class="$style.compareTooltip">
-							<span :class="$style.compareTooltipLine">{{ compareTooltipLines.compareLine }}</span>
-							<span :class="$style.compareTooltipLine">{{ compareTooltipLines.withLine }}</span>
-						</div>
-					</template>
-					<N8nIconButton
-						variant="ghost"
-						icon="file-diff"
-						:disabled="isCompareDisabled"
-						:class="$style.compareButton"
-						data-test-id="workflow-history-compare-item-button"
-						@click.stop="onCompareClick"
-					/>
-				</N8nTooltip>
 				<N8nActionToggle
 					:class="$style.actions"
 					:actions="props.actions"
@@ -246,13 +304,13 @@ onMounted(() => {
 				/>
 			</div>
 		</li>
-	</component>
+	</N8nTooltip>
 </template>
 <style module lang="scss">
 @use './timeline' as *;
 
+$timelineDotSize: 8px;
 $hoverBackground: var(--color--background--light-1);
-$authorMaxWidth: 130px;
 
 .item {
 	display: flex;
@@ -273,12 +331,12 @@ $authorMaxWidth: 130px;
 
 	margin-top: var(--spacing--lg);
 
-	&.firstItem {
+	&:first-child {
 		margin-top: 0;
 	}
 
 	// Line segment in the gap above this item (not for first item)
-	&:not(.firstItem):not(.grouped)::before {
+	&:not(:first-child):not(.grouped)::before {
 		@include timeline-gap-line;
 	}
 
@@ -315,6 +373,26 @@ $authorMaxWidth: 130px;
 	align-self: stretch;
 }
 
+.timelineDot {
+	height: $timelineDotSize;
+	width: $timelineDotSize;
+	border-radius: 50%;
+	display: inline-block;
+}
+
+.timelineDotPublished {
+	background-color: var(--color--mint-600);
+}
+
+.timelineDotLatest {
+	background-color: var(--color--yellow-500);
+}
+
+.timelineDotDefault {
+	border: var(--border);
+	border-color: var(--color--text--tint-2);
+}
+
 .timelineLine {
 	@include timeline-line-style;
 	position: absolute;
@@ -347,42 +425,40 @@ $authorMaxWidth: 130px;
 	align-items: center;
 	gap: var(--spacing--5xs);
 	margin-top: var(--spacing--5xs);
-	min-width: 0;
 }
 
-.metaAuthor {
-	display: block;
+.metaItem {
+	max-width: 120px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	max-width: $authorMaxWidth;
 }
 
-.metaTime {
+// Unnamed version styles
+.unnamedRow {
+	display: flex;
+	align-items: center;
+}
+
+.unnamedAuthor {
 	white-space: nowrap;
-	flex-shrink: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 110px;
+}
+
+.unnamedTime {
+	margin-left: var(--spacing--5xs);
+	white-space: nowrap;
 }
 
 .actions {
 	display: block;
 	padding: var(--spacing--3xs);
-	flex-shrink: 0;
-	align-self: center;
 }
 
-.compareButton {
-	flex-shrink: 0;
-}
-
-.compareTooltip {
-	text-align: start;
-}
-
-.compareTooltipContent {
-	max-width: min(32ch, 80vw);
-}
-
-.compareTooltipLine {
-	display: block;
+.publishedBadge {
+	background-color: var(--color--success);
+	color: var(--color--foreground--tint-2);
 }
 </style>

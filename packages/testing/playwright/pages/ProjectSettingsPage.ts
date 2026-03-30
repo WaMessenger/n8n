@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 import { BasePage } from './BasePage';
@@ -46,7 +45,8 @@ export class ProjectSettingsPage extends BasePage {
 		return this.getMembersTable()
 			.locator('tr')
 			.filter({ hasText: email })
-			.getByTestId('project-member-role-dropdown');
+			.getByTestId('project-member-role-dropdown')
+			.getByRole('button');
 	}
 
 	getMembersTable() {
@@ -62,6 +62,11 @@ export class ProjectSettingsPage extends BasePage {
 	async expectTableHasMemberCount(expectedCount: number) {
 		const actualCount = await this.getMemberRowCount();
 		expect(actualCount).toBe(expectedCount);
+	}
+
+	async expectSearchInputValue(expectedValue: string) {
+		const searchInput = this.getMembersSearchInput();
+		await expect(searchInput).toHaveValue(expectedValue);
 	}
 
 	getTitle() {
@@ -110,20 +115,5 @@ export class ProjectSettingsPage extends BasePage {
 
 	async selectFirstEmoji() {
 		await this.page.getByTestId('icon-picker-emoji').first().click();
-	}
-
-	getExternalSecretsSection(): Locator {
-		return this.page.getByTestId('external-secrets-section');
-	}
-
-	/**
-	 * The data table listing project-scoped secret provider connections.
-	 */
-	getExternalSecretsTable(): Locator {
-		return this.page.getByTestId('external-secrets-table');
-	}
-
-	getExternalSecretsTableRow(name: string): Locator {
-		return this.getExternalSecretsTable().getByText(name);
 	}
 }

@@ -11,24 +11,15 @@ import WorkflowTagsDropdown from '@/features/shared/tags/components/WorkflowTags
 import { useAutoScrollOnDrag } from '@/app/composables/useAutoScrollOnDrag';
 import { useDebounce } from '@/app/composables/useDebounce';
 import { useDocumentTitle } from '@/app/composables/useDocumentTitle';
-import { useLatestFetch } from '@/app/composables/useLatestFetch';
-import type {
-	DragTarget,
-	DropTarget,
-	FolderListItem,
-	WorkflowListEventMap,
-} from '@/features/core/folders/folders.types';
-import { useDependencies } from '@/app/composables/useDependencies';
+import type { DragTarget, DropTarget, FolderListItem } from '@/features/core/folders/folders.types';
 import { useFolders } from '@/features/core/folders/composables/useFolders';
 import { useMessage } from '@/app/composables/useMessage';
 import { useProjectPages } from '@/features/collaboration/projects/composables/useProjectPages';
 import { useTelemetry } from '@/app/composables/useTelemetry';
 import { useToast } from '@/app/composables/useToast';
 import {
-	DEBOUNCE_TIME,
 	DEFAULT_WORKFLOW_PAGE_SIZE,
 	EnterpriseEditionFeature,
-	getDebounceTime,
 	MODAL_CONFIRM,
 	VIEWS,
 } from '@/app/constants';
@@ -67,7 +58,6 @@ import { useUIStore } from '@/app/stores/ui.store';
 import { useUsageStore } from '@/features/settings/usage/usage.store';
 import { useUsersStore } from '@/features/settings/users/users.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
-import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import {
 	type Project,
 	type ProjectSharingData,
@@ -100,8 +90,7 @@ import {
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
-
-const SEARCH_DEBOUNCE_TIME = getDebounceTime(DEBOUNCE_TIME.INPUT.SEARCH);
+const SEARCH_DEBOUNCE_TIME = 300;
 const FILTERS_DEBOUNCE_TIME = 100;
 
 interface Filters extends BaseFilters {
@@ -134,7 +123,6 @@ const folderHelpers = useFolders();
 const sourceControlStore = useSourceControlStore();
 const usersStore = useUsersStore();
 const workflowsStore = useWorkflowsStore();
-const workflowsListStore = useWorkflowsListStore();
 const settingsStore = useSettingsStore();
 const projectsStore = useProjectsStore();
 const telemetry = useTelemetry();
@@ -153,8 +141,6 @@ const readyToRunStore = useReadyToRunStore();
 const documentTitle = useDocumentTitle();
 const { callDebounced } = useDebounce();
 const projectPages = useProjectPages();
-const { next: nextFetch } = useLatestFetch();
-const { fetchDependencyCounts } = useDependencies();
 const {
 	showRecommendedTemplatesInline,
 	emptyStateHeading: emptyListHeading,
@@ -175,7 +161,7 @@ const filters = ref<Filters>({
 	tags: [],
 });
 
-const workflowListEventBus = createEventBus<WorkflowListEventMap>();
+const workflowListEventBus = createEventBus();
 
 type ResourcesListLayoutExpose = {
 	getScrollContainer?: () => HTMLElement | null;
@@ -451,8 +437,7 @@ const showPersonalizedTemplates = computed(
 );
 
 const shouldUseSimplifiedLayout = computed(() => {
-	const simplifiedLayoutVisible = readyToRunStore.getSimplifiedLayoutVisibility(route);
-	return !loading.value && simplifiedLayoutVisible;
+	return !loading.value && readyToRunStore.getSimplifiedLayoutVisibility(route);
 });
 
 const hasActiveCallouts = computed(() => {
@@ -600,9 +585,10 @@ const initialize = async () => {
 	await setFiltersFromQueryString();
 
 	currentFolderId.value = route.params.folderId as string | null;
-	await Promise.all([
+	const [, resourcesPage] = await Promise.all([
+		usersStore.fetchUsers(),
 		fetchWorkflows(),
-		workflowsListStore.fetchActiveWorkflows(),
+		workflowsStore.fetchActiveWorkflows(),
 		usageStore.getLicenseInfo(),
 		foldersStore.fetchTotalWorkflowsAndFoldersCount(
 			route.params.projectId as string | undefined,
@@ -610,6 +596,8 @@ const initialize = async () => {
 		),
 	]);
 	breadcrumbsLoading.value = false;
+	workflowsAndFolders.value = resourcesPage;
+	loading.value = false;
 };
 
 /**
@@ -619,8 +607,6 @@ const initialize = async () => {
  * - Path to the current folder (if not cached)
  */
 const fetchWorkflows = async () => {
-	const isCurrent = nextFetch();
-
 	// We debounce here so that fast enough fetches don't trigger
 	// the placeholder graphics for a few milliseconds, which would cause a flicker
 	const delayedLoading = debounce(() => {
@@ -646,7 +632,7 @@ const fetchWorkflows = async () => {
 	const fetchFolders = showFolders.value && !tags.length && activeFilter === undefined;
 
 	try {
-		const fetchedResources = await workflowsListStore.fetchWorkflowsPage(
+		const fetchedResources = await workflowsStore.fetchWorkflowsPage(
 			routeProjectId ?? homeProjectFilter,
 			currentPage.value,
 			pageSize.value,
@@ -661,8 +647,6 @@ const fetchWorkflows = async () => {
 			fetchFolders,
 			projectPages.isSharedSubPage,
 		);
-
-		if (!isCurrent()) return [];
 
 		foldersStore.cacheFolders(
 			fetchedResources
@@ -682,36 +666,21 @@ const fetchWorkflows = async () => {
 
 		workflowsAndFolders.value = fetchedResources;
 
-		// Async-fetch dependency counts for visible workflows (fire-and-forget)
-		// in the overview page we don't have a resource type
-		const workflowIds = fetchedResources
-			.filter((r) => r.resource === 'workflow' || r.resource === undefined)
-			.map((r) => r.id);
-		if (workflowIds.length > 0) {
-			void fetchDependencyCounts(workflowIds, 'workflow');
-		}
-
 		// Toggle ownership cards visibility only after we have fetched the workflows
 		showCardsBadge.value =
-			projectPages.isOverviewSubPage ||
-			projectPages.isSharedSubPage ||
-			filters.value.search !== '' ||
-			filters.value.tags.length > 0;
+			projectPages.isOverviewSubPage || projectPages.isSharedSubPage || filters.value.search !== '';
 
 		return fetchedResources;
 	} catch (error) {
-		if (!isCurrent()) return [];
 		toast.showError(error, i18n.baseText('workflows.list.error.fetching'));
 		// redirect to the project page if the folder is not found
 		void router.push({ name: VIEWS.PROJECTS_FOLDERS, params: { projectId: routeProjectId } });
 		return [];
 	} finally {
 		delayedLoading.cancel();
-		if (isCurrent()) {
-			loading.value = false;
-			if (breadcrumbsLoading.value) {
-				breadcrumbsLoading.value = false;
-			}
+		loading.value = false;
+		if (breadcrumbsLoading.value) {
+			breadcrumbsLoading.value = false;
 		}
 	}
 };
@@ -727,11 +696,6 @@ const getParentFolderId = (routeId?: string) => {
 
 	// If we're on overview/shared page or searching, don't filter by parent folder
 	if (projectPages.isOverviewSubPage || projectPages.isSharedSubPage || filters?.value.search) {
-		return undefined;
-	}
-
-	// If filtering by tags, search across all folders
-	if (filters.value.tags.length > 0) {
 		return undefined;
 	}
 
@@ -1032,7 +996,7 @@ const onWorkflowActiveToggle = async (data: { id: string; active: boolean }) => 
 
 	// Fetch the updated workflow to get the latest settings
 	try {
-		const updatedWorkflow = await workflowsListStore.fetchWorkflow(data.id);
+		const updatedWorkflow = await workflowsStore.fetchWorkflow(data.id);
 		if (updatedWorkflow.settings) {
 			workflow.settings = updatedWorkflow.settings;
 		}
@@ -1430,18 +1394,22 @@ const deleteFolder = async (folderId: string, workflowCount: number, subFolderCo
 	}
 };
 
-const moveFolder = async (payload: WorkflowListEventMap['folder-moved']) => {
+const moveFolder = async (payload: {
+	folder: { id: string; name: string };
+	newParent: { id: string; name: string; type: 'folder' | 'project' };
+	options?: {
+		skipFetch?: boolean;
+		skipNavigation?: boolean;
+	};
+}) => {
 	if (!route.params.projectId) return;
 
-	loading.value = true;
 	try {
-		if (!payload.options?.skipApiCall) {
-			await foldersStore.moveFolder(
-				route.params.projectId as string,
-				payload.folder.id,
-				payload.newParent.type === 'folder' ? payload.newParent.id : '0',
-			);
-		}
+		await foldersStore.moveFolder(
+			route.params.projectId as string,
+			payload.folder.id,
+			payload.newParent.type === 'folder' ? payload.newParent.id : '0',
+		);
 		const isCurrentFolder = currentFolderId.value === payload.folder.id;
 
 		const newFolderURL = router.resolve({
@@ -1485,14 +1453,30 @@ const moveFolder = async (payload: WorkflowListEventMap['folder-moved']) => {
 		}
 	} catch (error) {
 		toast.showError(error, i18n.baseText('folders.move.error.title'));
-	} finally {
-		loading.value = false;
 	}
 };
 
-const onFolderTransferred = async (payload: WorkflowListEventMap['folder-transferred']) => {
-	loading.value = true;
+const onFolderTransferred = async (payload: {
+	source: {
+		projectId: string;
+		folder: { id: string; name: string };
+	};
+	destination: {
+		projectId: string;
+		parentFolder: { id: string | undefined; name: string };
+		canAccess: boolean;
+	};
+	shareCredentials?: string[];
+}) => {
 	try {
+		await foldersStore.moveFolderToProject(
+			payload.source.projectId,
+			payload.source.folder.id,
+			payload.destination.projectId,
+			payload.destination.parentFolder.id,
+			payload.shareCredentials,
+		);
+
 		const isCurrentFolder = currentFolderId.value === payload.source.folder.id;
 		const newFolderURL = router.resolve({
 			name: VIEWS.PROJECTS_FOLDERS,
@@ -1552,8 +1536,6 @@ const onFolderTransferred = async (payload: WorkflowListEventMap['folder-transfe
 		}
 	} catch (error) {
 		toast.showError(error, i18n.baseText('folders.move.error.title'));
-	} finally {
-		loading.value = false;
 	}
 };
 
@@ -1584,9 +1566,27 @@ const moveWorkflowToFolder = async (payload: {
 	);
 };
 
-const onWorkflowTransferred = async (payload: WorkflowListEventMap['workflow-transferred']) => {
-	loading.value = true;
+const onWorkflowTransferred = async (payload: {
+	source: {
+		projectId: string;
+		workflow: { id: string; name: string };
+	};
+	destination: {
+		projectId: string;
+		parentFolder: { id: string | undefined; name: string };
+		canAccess: boolean;
+	};
+	shareCredentials?: string[];
+}) => {
 	try {
+		await projectsStore.moveResourceToProject(
+			'workflow',
+			payload.source.workflow.id,
+			payload.destination.projectId,
+			payload.destination.parentFolder.id,
+			payload.shareCredentials,
+		);
+
 		await refreshWorkflows();
 
 		if (payload.destination.canAccess) {
@@ -1626,15 +1626,17 @@ const onWorkflowTransferred = async (payload: WorkflowListEventMap['workflow-tra
 		}
 	} catch (error) {
 		toast.showError(error, i18n.baseText('folders.move.workflow.error.title'));
-	} finally {
-		loading.value = false;
 	}
 };
 
-const onWorkflowMoved = async (payload: WorkflowListEventMap['workflow-moved']) => {
+const onWorkflowMoved = async (payload: {
+	workflow: { id: string; name: string; oldParentId: string };
+	newParent: { id: string; name: string; type: 'folder' | 'project' };
+	options?: {
+		skipFetch?: boolean;
+	};
+}) => {
 	if (!route.params.projectId) return;
-
-	loading.value = true;
 	try {
 		const newFolderURL = router.resolve({
 			name: VIEWS.PROJECTS_FOLDERS,
@@ -1643,15 +1645,13 @@ const onWorkflowMoved = async (payload: WorkflowListEventMap['workflow-moved']) 
 				folderId: payload.newParent.type === 'folder' ? payload.newParent.id : undefined,
 			},
 		}).href;
-		if (!payload.options?.skipApiCall) {
-			const workflowResource = workflowsAndFolders.value.find(
-				(resource): resource is WorkflowListItem => resource.id === payload.workflow.id,
-			);
-			await workflowsStore.updateWorkflow(payload.workflow.id, {
-				parentFolderId: payload.newParent.type === 'folder' ? payload.newParent.id : '0',
-				versionId: workflowResource?.versionId,
-			});
-		}
+		const workflowResource = workflowsAndFolders.value.find(
+			(resource): resource is WorkflowListItem => resource.id === payload.workflow.id,
+		);
+		await workflowsStore.updateWorkflow(payload.workflow.id, {
+			parentFolderId: payload.newParent.type === 'folder' ? payload.newParent.id : '0',
+			versionId: workflowResource?.versionId,
+		});
 		if (!payload.options?.skipFetch) {
 			await fetchWorkflows();
 		}
@@ -1678,8 +1678,6 @@ const onWorkflowMoved = async (payload: WorkflowListEventMap['workflow-moved']) 
 		});
 	} catch (error) {
 		toast.showError(error, i18n.baseText('folders.move.workflow.error.title'));
-	} finally {
-		loading.value = false;
 	}
 };
 
@@ -1768,7 +1766,7 @@ const onNameSubmit = async (name: string) => {
 		:loading="false"
 		:resources-refreshing="loading"
 		:custom-page-size="DEFAULT_WORKFLOW_PAGE_SIZE"
-		:total-items="workflowsListStore.totalWorkflowCount"
+		:total-items="workflowsStore.totalWorkflowCount"
 		:dont-perform-sorting-and-filtering="true"
 		:has-empty-state="foldersStore.totalWorkflowCount === 0 && !currentFolderId"
 		@click:add="addWorkflow"
@@ -1807,11 +1805,9 @@ const onNameSubmit = async (name: string) => {
 					</span>
 				</template>
 				<N8nButton
-					variant="outline"
-					size="medium"
-					iconOnly
+					size="small"
 					icon="folder-plus"
-					:aria-label="i18n.baseText('workflows.addFolder')"
+					type="tertiary"
 					data-test-id="add-folder-button"
 					:class="$style['add-folder-button']"
 					:disabled="!showRegisteredCommunityCTA && (readOnlyEnv || !hasPermissionToCreateFolders)"
@@ -1830,9 +1826,9 @@ const onNameSubmit = async (name: string) => {
 				<template #trailingContent>
 					<div :class="$style['callout-trailing-content']">
 						<N8nButton
-							variant="subtle"
 							data-test-id="easy-ai-button"
 							size="small"
+							type="secondary"
 							@click="createAIStarterWorkflows('callout')"
 						>
 							{{ i18n.baseText('generic.startNow') }}
@@ -1868,9 +1864,9 @@ const onNameSubmit = async (name: string) => {
 				<template #trailingContent>
 					<div :class="$style['callout-trailing-content']">
 						<N8nButton
-							variant="subtle"
 							data-test-id="easy-ai-button"
 							size="small"
+							type="secondary"
 							@click="handleCreateReadyToRunWorkflows('callout')"
 						>
 							{{ i18n.baseText('generic.startNow') }}
@@ -1959,7 +1955,6 @@ const onNameSubmit = async (name: string) => {
 					}"
 					:show-ownership-badge="showCardsBadge"
 					data-target="folder"
-					data-droppable
 					class="mb-2xs"
 					@action="onFolderCardAction"
 					@mouseenter="folderHelpers.onDragEnter"
@@ -2217,6 +2212,11 @@ const onNameSubmit = async (name: string) => {
 	gap: var(--spacing--2xl);
 	align-items: center;
 	justify-content: center;
+}
+
+.add-folder-button {
+	width: 30px;
+	height: 30px;
 }
 
 .breadcrumbs-container {

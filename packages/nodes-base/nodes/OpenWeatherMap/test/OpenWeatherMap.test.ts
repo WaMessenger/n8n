@@ -9,10 +9,7 @@ describe('OpenWeatherMap', () => {
 			nock('https://api.openweathermap.org')
 				.get('/data/2.5/weather')
 				.query({ units: 'metric', q: 'berlin,de', lang: 'en' })
-				.reply(200, currentWeatherResponse)
-				.get('/data/2.5/weather')
-				.query({ units: 'metric', q: 'invalid', lang: 'en' })
-				.reply(404, { cod: '404', message: 'city not found' });
+				.reply(200, currentWeatherResponse);
 		});
 
 		new NodeTestHarness().setupTests();

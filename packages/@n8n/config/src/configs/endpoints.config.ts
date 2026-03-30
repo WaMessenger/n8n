@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 import { Config, Env, Nested } from '../decorators';
 
 @Config
@@ -68,10 +66,6 @@ class PrometheusMetricsConfig {
 	@Env('N8N_METRICS_INCLUDE_WORKFLOW_NAME_LABEL')
 	includeWorkflowNameLabel: boolean = false;
 
-	/** Whether to include a histogram metric for workflow execution duration. */
-	@Env('N8N_METRICS_INCLUDE_WORKFLOW_EXECUTION_DURATION')
-	includeWorkflowExecutionDuration: boolean = true;
-
 	/** Whether to include workflow execution statistics as metrics. */
 	@Env('N8N_METRICS_INCLUDE_WORKFLOW_STATISTICS')
 	includeWorkflowStatistics: boolean = false;
@@ -83,11 +77,11 @@ class PrometheusMetricsConfig {
 
 @Config
 export class EndpointsConfig {
-	/** Maximum request payload size in MiB for the API. */
+	/** Max payload size in MiB */
 	@Env('N8N_PAYLOAD_SIZE_MAX')
 	payloadSizeMax: number = 16;
 
-	/** Maximum size in MiB for a single file in multipart/form-data webhook payloads. */
+	/** Max payload size for files in form-data webhook payloads in MiB */
 	@Env('N8N_FORMDATA_FILE_SIZE_MAX')
 	formDataFileSizeMax: number = 200;
 
@@ -130,14 +124,6 @@ export class EndpointsConfig {
 	@Env('N8N_ENDPOINT_MCP_TEST')
 	mcpTest: string = 'mcp-test';
 
-	/** Whether to enable workflow builder tools in the MCP server. */
-	@Env('N8N_MCP_BUILDER_ENABLED')
-	mcpBuilderEnabled: boolean = true;
-
-	/** Maximum number of OAuth clients that can be registered for MCP. */
-	@Env('N8N_MCP_MAX_REGISTERED_CLIENTS')
-	mcpMaxRegisteredClients: number = 200;
-
 	/** Whether to disable n8n's UI (frontend). */
 	@Env('N8N_DISABLE_UI')
 	disableUi: boolean = false;
@@ -146,14 +132,7 @@ export class EndpointsConfig {
 	@Env('N8N_DISABLE_PRODUCTION_MAIN_PROCESS')
 	disableProductionWebhooksOnMainProcess: boolean = false;
 
-	/** Colon-separated list of path segments that should not serve the UI (for example, health or webhook-only routes). */
+	/** Colon-delimited list of additional endpoints to not open the UI on. */
 	@Env('N8N_ADDITIONAL_NON_UI_ROUTES')
 	additionalNonUIRoutes: string = '';
-
-	/** Path for the health check endpoint. */
-	@Env(
-		'N8N_ENDPOINT_HEALTH',
-		z.string().transform((val) => (val.startsWith('/') ? val : `/${val}`)),
-	)
-	health: string = '/healthz';
 }

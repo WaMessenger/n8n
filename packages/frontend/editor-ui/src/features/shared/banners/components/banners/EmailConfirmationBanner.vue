@@ -43,8 +43,7 @@ async function onConfirmEmailClick() {
 		</template>
 		<template #trailingContent>
 			<N8nButton
-				class="n8n-button--success"
-				variant="solid"
+				type="success"
 				icon="mail"
 				size="small"
 				data-test-id="confirm-email-button"

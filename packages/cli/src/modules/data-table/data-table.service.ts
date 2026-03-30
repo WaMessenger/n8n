@@ -13,7 +13,6 @@ import type {
 import { Logger } from '@n8n/backend-common';
 import { ProjectRelationRepository, type User } from '@n8n/db';
 import { Service } from '@n8n/di';
-import { hasGlobalScope } from '@n8n/permissions';
 import { DateTime } from 'luxon';
 import type {
 	DataTableColumnJsType,
@@ -30,14 +29,16 @@ import type {
 } from 'n8n-workflow';
 import { DATA_TABLE_SYSTEM_COLUMN_TYPE_MAP, validateFieldType } from 'n8n-workflow';
 
+import { CsvParserService } from './csv-parser.service';
 import { DataTableColumn } from './data-table-column.entity';
 import { DataTableColumnRepository } from './data-table-column.repository';
-import { DataTableCsvImportService } from './data-table-csv-import.service';
+import { DataTableFileCleanupService } from './data-table-file-cleanup.service';
 import { DataTableRowsRepository } from './data-table-rows.repository';
 import { DataTableSizeValidator } from './data-table-size-validator.service';
 import { DataTableRepository } from './data-table.repository';
 import { columnTypeToFieldType } from './data-table.types';
 import { DataTableColumnNotFoundError } from './errors/data-table-column-not-found.error';
+import { FileUploadError } from './errors/data-table-file-upload.error';
 import { DataTableNameConflictError } from './errors/data-table-name-conflict.error';
 import { DataTableNotFoundError } from './errors/data-table-not-found.error';
 import { DataTableValidationError } from './errors/data-table-validation.error';
@@ -55,7 +56,8 @@ export class DataTableService {
 		private readonly dataTableSizeValidator: DataTableSizeValidator,
 		private readonly projectRelationRepository: ProjectRelationRepository,
 		private readonly roleService: RoleService,
-		private readonly csvImportService: DataTableCsvImportService,
+		private readonly csvParserService: CsvParserService,
+		private readonly fileCleanupService: DataTableFileCleanupService,
 	) {
 		this.logger = this.logger.scoped('data-table');
 	}
@@ -64,34 +66,17 @@ export class DataTableService {
 	async shutdown() {}
 
 	async createDataTable(projectId: string, dto: CreateDataTableDto) {
-		if (dto.fileId && dto.columns.length === 0) {
-			throw new DataTableValidationError(
-				'At least one column must be included when importing from CSV',
-			);
-		}
-
 		await this.validateUniqueName(dto.name, projectId);
 
 		const result = await this.dataTableRepository.createDataTable(projectId, dto.name, dto.columns);
 
 		if (dto.fileId) {
 			try {
-				const tableColumns = await this.getColumns(result.id, projectId);
-				const rows = await this.csvImportService.buildRowsForNewTable(
-					dto.fileId,
-					dto.hasHeaders ?? true,
-					tableColumns,
-					dto.columns,
-				);
-
-				if (rows.length > 0) {
-					await this.insertRows(result.id, projectId, rows);
-				}
+				await this.importDataFromFile(projectId, result.id, dto.fileId, dto.hasHeaders ?? true);
+				await this.fileCleanupService.deleteFile(dto.fileId);
 			} catch (error) {
 				await this.deleteDataTable(result.id, projectId);
 				throw error;
-			} finally {
-				await this.csvImportService.cleanupFile(dto.fileId);
 			}
 		}
 
@@ -100,29 +85,43 @@ export class DataTableService {
 		return result;
 	}
 
-	async importCsvToExistingTable(
-		dataTableId: string,
+	private async importDataFromFile(
 		projectId: string,
+		dataTableId: string,
 		fileId: string,
-	): Promise<{ importedRowCount: number; systemColumnsIgnored: string[] }> {
-		await this.validateDataTableSize();
-		await this.validateDataTableExists(dataTableId, projectId);
-
+		hasHeaders: boolean,
+	) {
 		try {
 			const tableColumns = await this.getColumns(dataTableId, projectId);
-			const { rows, systemColumnsIgnored } =
-				await this.csvImportService.validateAndBuildRowsForExistingTable(fileId, tableColumns);
 
-			if (rows.length > 0) {
-				await this.insertRows(dataTableId, projectId, rows);
+			const csvMetadata = await this.csvParserService.parseFile(fileId, hasHeaders);
+
+			const columnMapping = new Map<string, string>();
+			csvMetadata.columns.forEach((csvColumn, index) => {
+				if (tableColumns[index]) {
+					columnMapping.set(csvColumn.name, tableColumns[index].name);
+				}
+			});
+
+			const csvRows = await this.csvParserService.parseFileData(fileId, hasHeaders);
+
+			const transformedRows = csvRows.map((csvRow) => {
+				const transformedRow: DataTableRow = {};
+				for (const [csvColName, value] of Object.entries(csvRow)) {
+					const tableColName = columnMapping.get(csvColName);
+					if (tableColName) {
+						transformedRow[tableColName] = value;
+					}
+				}
+				return transformedRow;
+			});
+
+			if (transformedRows.length > 0) {
+				await this.insertRows(dataTableId, projectId, transformedRows);
 			}
-
-			return {
-				importedRowCount: rows.length,
-				systemColumnsIgnored,
-			};
-		} finally {
-			await this.csvImportService.cleanupFile(fileId);
+		} catch (error) {
+			this.logger.error('Failed to import data from CSV file', { error, fileId, dataTableId });
+			throw new FileUploadError(error instanceof Error ? error.message : 'Failed to read CSV file');
 		}
 	}
 
@@ -694,37 +693,32 @@ export class DataTableService {
 			async () => await this.dataTableRepository.findDataTablesSize(),
 		);
 
-		let dataTables: DataTableInfoById;
-		if (hasGlobalScope(user, 'dataTable:listProject')) {
-			dataTables = allSizeData.dataTables;
-		} else {
-			const roles = await this.roleService.rolesWithScope('project', ['dataTable:listProject']);
+		const roles = await this.roleService.rolesWithScope('project', ['dataTable:listProject']);
 
-			const accessibleProjectIds =
-				await this.projectRelationRepository.getAccessibleProjectsByRoles(user.id, roles);
+		const accessibleProjectIds = await this.projectRelationRepository.getAccessibleProjectsByRoles(
+			user.id,
+			roles,
+		);
 
-			const accessibleProjectIdsSet = new Set(accessibleProjectIds);
+		const accessibleProjectIdsSet = new Set(accessibleProjectIds);
 
-			// Filter the cached data based on user's accessible projects
-			const accessibleDataTables: DataTableInfoById = Object.fromEntries(
-				Object.entries(allSizeData.dataTables).filter(([, dataTableInfo]) =>
-					accessibleProjectIdsSet.has(dataTableInfo.projectId),
-				),
-			);
-			dataTables = accessibleDataTables;
-		}
+		// Filter the cached data based on user's accessible projects
+		const accessibleDataTables: DataTableInfoById = Object.fromEntries(
+			Object.entries(allSizeData.dataTables).filter(([, dataTableInfo]) =>
+				accessibleProjectIdsSet.has(dataTableInfo.projectId),
+			),
+		);
 
 		return {
 			totalBytes: allSizeData.totalBytes,
 			quotaStatus: this.dataTableSizeValidator.sizeToState(allSizeData.totalBytes),
-			dataTables,
+			dataTables: accessibleDataTables,
 		};
 	}
 
 	async generateDataTableCsv(
 		dataTableId: string,
 		projectId: string,
-		includeSystemColumns = true,
 	): Promise<{ csvContent: string; dataTableName: string }> {
 		const dataTable = await this.validateDataTableExists(dataTableId, projectId);
 
@@ -738,7 +732,7 @@ export class DataTableService {
 			columns,
 		);
 
-		const csvContent = this.buildCsvContent(rows, columns, includeSystemColumns);
+		const csvContent = this.buildCsvContent(rows, columns);
 
 		return {
 			csvContent,
@@ -746,36 +740,26 @@ export class DataTableService {
 		};
 	}
 
-	private buildCsvContent(
-		rows: DataTableRowReturn[],
-		columns: DataTableColumn[],
-		includeSystemColumns = true,
-	): string {
+	private buildCsvContent(rows: DataTableRowReturn[], columns: DataTableColumn[]): string {
 		const sortedColumns = [...columns].sort((a, b) => a.index - b.index);
 
 		const userHeaders = sortedColumns.map((col) => col.name);
-		const headers = includeSystemColumns
-			? ['id', ...userHeaders, 'createdAt', 'updatedAt']
-			: userHeaders;
+		const headers = ['id', ...userHeaders, 'createdAt', 'updatedAt'];
 
 		const csvRows: string[] = [headers.map((h) => this.escapeCsvValue(h)).join(',')];
 
 		for (const row of rows) {
 			const values: string[] = [];
 
-			if (includeSystemColumns) {
-				values.push(this.escapeCsvValue(row.id));
-			}
+			values.push(this.escapeCsvValue(row.id));
 
 			for (const column of sortedColumns) {
 				const value = row[column.name];
 				values.push(this.escapeCsvValue(this.formatValueForCsv(value, column.type)));
 			}
 
-			if (includeSystemColumns) {
-				values.push(this.escapeCsvValue(this.formatDateForCsv(row.createdAt)));
-				values.push(this.escapeCsvValue(this.formatDateForCsv(row.updatedAt)));
-			}
+			values.push(this.escapeCsvValue(this.formatDateForCsv(row.createdAt)));
+			values.push(this.escapeCsvValue(this.formatDateForCsv(row.updatedAt)));
 
 			csvRows.push(values.join(','));
 		}

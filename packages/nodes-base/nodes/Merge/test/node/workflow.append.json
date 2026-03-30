@@ -11,21 +11,11 @@
 		},
 		{
 			"parameters": {
-				"data": [
-					{
-						"id": 1
-					},
-					{
-						"id": 2
-					},
-					{
-						"id": 3
-					}
-				]
+				"jsCode": "return [\n  {id: 1},\n  {id: 2},\n  {id: 3}, \n];"
 			},
 			"id": "263d9c7f-32d4-4112-b271-73d09b73809a",
 			"name": "Code",
-			"type": "n8n-nodes-testing.testData",
+			"type": "n8n-nodes-base.code",
 			"typeVersion": 1,
 			"position": [1020, 220]
 		},
@@ -34,26 +24,16 @@
 			"id": "82ff69e1-596b-48dd-b724-388ef454a822",
 			"name": "Merge",
 			"type": "n8n-nodes-base.merge",
-			"typeVersion": 1,
+			"typeVersion": 2,
 			"position": [1280, 360]
 		},
 		{
 			"parameters": {
-				"data": [
-					{
-						"id": 4
-					},
-					{
-						"id": 5
-					},
-					{
-						"id": 6
-					}
-				]
+				"jsCode": "return [\n  {id: 4},\n  {id: 5},\n  {id: 6}, \n];"
 			},
 			"id": "3defcf5a-ec5e-4d23-a1f6-a99b7362a241",
 			"name": "Code1",
-			"type": "n8n-nodes-testing.testData",
+			"type": "n8n-nodes-base.code",
 			"typeVersion": 1,
 			"position": [1040, 540]
 		}

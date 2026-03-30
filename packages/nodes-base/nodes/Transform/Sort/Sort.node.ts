@@ -282,7 +282,7 @@ export class Sort implements INodeType {
 				return result;
 			});
 		} else {
-			returnData = await sortByCode.call(this);
+			returnData = sortByCode.call(this, returnData);
 		}
 		return [returnData];
 	}

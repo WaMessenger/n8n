@@ -97,9 +97,9 @@ const diffs = computed(() => {
 					{{ diff.type === 'normal' ? diff.ln2 : diff.type === 'add' ? diff.ln : '' }}
 				</div>
 				<div :class="[$style[diff.type], $style.diffContent]">
-					<span :class="$style.indicator">{{
-						diff.type === 'add' ? '+' : diff.type === 'del' ? '-' : ''
-					}}</span>
+					<span v-if="diff.type === 'add'">&nbsp;+&nbsp;</span>
+					<span v-else-if="diff.type === 'del'">&nbsp;-&nbsp;</span>
+					<span v-else>&nbsp;&nbsp;&nbsp;</span>
 					<span>
 						{{ diff.content }}
 					</span>
@@ -113,8 +113,8 @@ const diffs = computed(() => {
 			</div>
 			<div v-else-if="replaced">
 				<N8nButton
-					variant="subtle"
-					size="xsmall"
+					type="secondary"
+					size="mini"
 					icon="undo-2"
 					data-test-id="undo-replace-button"
 					@click="() => emit('undo')"
@@ -128,8 +128,8 @@ const diffs = computed(() => {
 			</div>
 			<N8nButton
 				v-else
-				:variant="replacing ? 'subtle' : 'solid'"
-				size="xsmall"
+				:type="replacing ? 'secondary' : 'primary'"
+				size="mini"
 				icon="refresh-cw"
 				data-test-id="replace-code-button"
 				:disabled="!content || streaming"
@@ -167,7 +167,7 @@ const diffs = computed(() => {
 }
 
 .diffSection {
-	overflow: auto;
+	overflow: scroll;
 	border-top: var(--border);
 	border-bottom: var(--border);
 	max-height: 218px; // 12 lines
@@ -194,24 +194,17 @@ const diffs = computed(() => {
 }
 
 .add {
-	color: var(--diff--color--new);
-	background-color: var(--diff--color--new--faint);
+	color: var(--color--success);
+	background-color: var(--color--success--tint-4);
 }
 
 .del {
-	color: var(--diff--color--deleted);
-	background-color: var(--diff--color--deleted--faint);
+	color: var(--color--danger);
+	background-color: var(--color--danger--tint-4);
 }
 
 .normal {
-	background-color: var(--color--background);
-}
-
-.indicator {
-	min-width: 20px;
-	text-align: center;
-	opacity: 0.6;
-	user-select: none;
+	background-color: var(--color--foreground--tint-2);
 }
 
 .actions {

@@ -12,16 +12,7 @@
         },
         "_updateTime": {
             "type": "string"
-        },
-        "createTime": {
-            "type": "string"
-        },
-        "id": {
-            "type": "string"
-        },
-        "updateTime": {
-            "type": "string"
         }
     },
-    "version": 4
+    "version": 3
 }

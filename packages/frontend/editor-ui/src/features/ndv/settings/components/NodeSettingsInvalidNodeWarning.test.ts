@@ -55,12 +55,8 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 	});
 
 	describe('Owner permissions', () => {
-		it.each([
-			{ isAdmin: true, isInstanceOwner: false, label: 'admin' },
-			{ isAdmin: false, isInstanceOwner: true, label: 'instance owner' },
-		])('should show install button when user is $label', ({ isAdmin, isInstanceOwner }) => {
-			mockUseUsersStore.isAdmin = isAdmin;
-			mockUseUsersStore.isInstanceOwner = isInstanceOwner;
+		it('should show install button when user is owner', async () => {
+			mockUseUsersStore.isInstanceOwner = true;
 			const node = mockNode({ name: 'Test Node', type: 'n8n-nodes-test.testNode' });
 			const { getByTestId } = renderComponent(NodeSettingsInvalidNodeWarning, {
 				props: {
@@ -72,8 +68,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 			expect(getByTestId('install-community-node-button')).toBeInTheDocument();
 		});
 
-		it('should show ContactAdministratorToInstall when user is not owner or admin', async () => {
-			mockUseUsersStore.isAdmin = false;
+		it('should show ContactAdministratorToInstall when user is not owner', async () => {
 			mockUseUsersStore.isInstanceOwner = false;
 			const node = mockNode({ name: 'Test Node', type: 'n8n-nodes-test.testNode' });
 			const { getByText } = renderComponent(NodeSettingsInvalidNodeWarning, {
@@ -91,7 +86,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 
 	describe('View Details button', () => {
 		it('should open node creator when node is verified community node', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: true,
@@ -114,7 +109,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 		});
 
 		it('should open NPM page when node is not verified community node', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: false,
@@ -140,7 +135,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 
 	describe('Install button logic', () => {
 		it('should call installNode directly for verified community node', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: true,
@@ -162,15 +157,11 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 				type: 'verified',
 				packageName: 'n8n-nodes-test',
 				nodeType: 'n8n-nodes-test.testNode',
-				telemetry: {
-					hasQuickConnect: false,
-					source: 'missing node modal source',
-				},
 			});
 		});
 
 		it('should call installNode without preview token directly for verified community node', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: true,
@@ -192,15 +183,11 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 				type: 'verified',
 				packageName: 'n8n-nodes-test',
 				nodeType: 'n8n-nodes-test-preview.testNode',
-				telemetry: {
-					hasQuickConnect: false,
-					source: 'missing node modal source',
-				},
 			});
 		});
 
 		it('should open modal for non-verified community node', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: false,
@@ -233,7 +220,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 
 	describe('Node installation watcher', () => {
 		it('should call unsetActiveNodeName when node is defined', async () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: true,
@@ -265,7 +252,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 		});
 
 		it('should not call unsetActiveNodeName when node is not defined', () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			mockUseNodeTypesStore.communityNodeType = () =>
 				({
 					isOfficialNode: true,
@@ -287,7 +274,7 @@ describe('NodeSettingsInvalidNodeWarning', () => {
 
 	describe('Non-community nodes', () => {
 		it('should show custom node documentation link for non-community nodes', () => {
-			mockUseUsersStore.isAdmin = true;
+			mockUseUsersStore.isInstanceOwner = true;
 			const node = mockNode({ name: 'Custom Node', type: 'custom-node' });
 
 			const { getByText } = renderComponent(NodeSettingsInvalidNodeWarning, {

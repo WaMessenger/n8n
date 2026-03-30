@@ -18,8 +18,6 @@ export const EnterpriseEditionFeature: Record<
 	DebugInEditor: 'debugInEditor',
 	WorkerView: 'workerView',
 	AdvancedPermissions: 'advancedPermissions',
-	NamedVersions: 'namedVersions',
+	ApiKeyScopes: 'apiKeyScopes',
 	Provisioning: 'provisioning',
-	PersonalSpacePolicy: 'personalSpacePolicy',
-	CustomRoles: 'customRoles',
 };

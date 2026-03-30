@@ -4,7 +4,7 @@ import { SKELETON_VARIANTS } from './Loading.types';
 import Loading from './Loading.vue';
 
 const meta = {
-	title: 'Experimental/Loading',
+	title: 'Components V2/Loading',
 	component: Loading,
 	parameters: {
 		docs: {
